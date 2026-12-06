@@ -1,3 +1,5 @@
-DocNexus.code-workspace
 GitNexus
 .DS_Store
+node_modules
+dist
+.docnexus
