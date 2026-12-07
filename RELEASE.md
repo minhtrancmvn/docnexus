@@ -1,5 +1,32 @@
 # Releases
 
+## 0.1.2 — 2026-12-07
+
+### Summary
+
+Add `docnexus init` to register a PRD folder from the terminal, skip markdown that is rarely a PRD by default, and document installing from npm.
+
+### Changes
+
+- Add `docnexus init [folder]` (default: the current directory). It registers the folder, writes the managed DocNexus block into the folder's `AGENTS.md` and `CLAUDE.md` (`--skip-context-files` leaves them alone), and prints the prompt to give the agent. It makes no LLM calls, and running it again changes nothing. A folder with no markdown fails with a hint to write a first PRD.
+- Skip `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and hidden folders at any depth by default, case-insensitively. `.gitignore` and `.docnexusignore` apply after these defaults, so a negation such as `!README.md` brings a file back.
+- README: add an Install section (`npx -y @kaishj91/docnexus-mcp setup`, `init`, a manual MCP config entry), and document `init` and the default skips.
+
+### Compatibility
+
+- A project that indexed one of the newly skipped files reports it as removed (`stale: true`) until you re-index and rebuild it. To keep indexing such a file, add a negation like `!README.md` to `.docnexusignore`.
+- MCP tools and their arguments are unchanged.
+
+### Verification
+
+- `npm run typecheck` — passed
+- `npm test` — 6 files, 49 tests passed (adds default-ignore, `init` and empty-folder tests)
+- `npm audit --omit=dev --audit-level=moderate` — 0 vulnerabilities
+- `npm run check:package` — passed: `@kaishj91/docnexus-mcp@0.1.2`, 41 files
+- `actionlint` on both workflows — passed; `npm publish --dry-run` — tag `latest`, public access
+- Upgrade check — a project that had indexed `README.md` reports `stale: true` with 1 removed doc, and `stale: false` after re-indexing
+- `npx -y` on the packed tarball — `docnexus-mcp init` on a copy of the test fixtures registers 4 docs (2 ignored, including the README), writes `AGENTS.md` and `CLAUDE.md`, and prints the agent prompt; a second run changes nothing
+
 ## 0.1.1 — 2026-12-07
 
 ### Summary
