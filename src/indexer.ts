@@ -102,6 +102,22 @@ export async function reindexFolder(root: string, opts: { force?: boolean } = {}
   }
 }
 
+export interface InitResult extends ReindexResult {
+  contextFiles: string[];
+  prompt: string;
+}
+
+/** `docnexus init`: register the folder, optionally write the agent context block, and say what to ask the agent. */
+export async function initProject(root: string, opts: { contextFiles?: boolean } = {}): Promise<InitResult> {
+  const r = await reindexFolder(root);
+  const contextFiles = opts.contextFiles === false ? [] : await writeContextFiles(root, r.registry.name);
+  return {
+    ...r,
+    contextFiles,
+    prompt: `Index the PRDs in ${r.registry.path} with DocNexus (project "${r.registry.name}").`,
+  };
+}
+
 export interface NextDocs {
   instructions?: string;
   docs: DocForExtraction[];

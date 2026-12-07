@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildProject, entityCandidates, nextDocs, reindexFolder, submitExtractions } from "../src/indexer.js";
+import { buildProject, entityCandidates, initProject, nextDocs, reindexFolder, submitExtractions } from "../src/indexer.js";
 import { computeFolderHash, loadFolder } from "../src/loader.js";
 import { inferMetadata, parseDoc } from "../src/parser.js";
 import { normalizeName } from "../src/resolve.js";
@@ -25,6 +25,22 @@ describe("loader and parser", () => {
     expect(docs.some((d) => d.path.includes("_drafts"))).toBe(false);
     expect(docs).toHaveLength(4);
     expect(ignoredCount).toBe(1);
+  });
+
+  it("skips READMEs, agent files and hidden folders by default; .docnexusignore can bring one back", async () => {
+    const root = tempCopy();
+    const dir = path.join(root, "business-requirements");
+    await fs.mkdir(path.join(dir, ".github"), { recursive: true });
+    await fs.writeFile(path.join(root, "README.md"), "# Readme");
+    await fs.writeFile(path.join(dir, "CLAUDE.md"), "# Notes");
+    await fs.writeFile(path.join(dir, "Readme.md"), "# Mixed case");
+    await fs.writeFile(path.join(dir, ".github", "pr.md"), "# Template");
+    const { docs } = await loadFolder(root);
+    expect(docs).toHaveLength(4);
+
+    await fs.appendFile(path.join(root, ".docnexusignore"), "\n!README.md\n");
+    const again = await loadFolder(root);
+    expect(again.docs.map((d) => d.path)).toContain("README.md");
   });
 
   it("folder hash changes with content", async () => {
@@ -218,5 +234,21 @@ describe("agent-driven indexing", () => {
     expect(await fs.readFile(path.join(a, "AGENTS.md"), "utf8")).toContain("prd_impact");
     // Generated files are not indexed on the next scan.
     expect((await reindexFolder(a)).docs).toBe(4);
+  });
+
+  it("init registers, writes the context block, and tells the user what to ask", async () => {
+    const root = tempCopy();
+    const r = await initProject(root);
+    expect(r).toMatchObject({ built: false, docs: 4, pending: 4 });
+    expect(r.contextFiles.sort()).toEqual(["AGENTS.md", "CLAUDE.md"]);
+    expect(r.prompt).toContain(path.resolve(root));
+    // Running it again changes nothing.
+    expect((await initProject(root)).contextFiles).toEqual([]);
+    expect((await initProject(tempCopy(), { contextFiles: false })).contextFiles).toEqual([]);
+  });
+
+  it("init on a folder with no markdown fails with a clear error", async () => {
+    const empty = await fs.mkdtemp(path.join((await import("node:os")).tmpdir(), "empty-"));
+    await expect(initProject(empty)).rejects.toThrow(/No markdown files/);
   });
 });

@@ -7,6 +7,23 @@ import type { LoadedDoc } from "./types.js";
 export const DOCNEXUS_DIR = ".docnexus";
 /** Written by DocNexus itself at the folder root; indexing them would feed the tool its own output. */
 const GENERATED_ROOT_FILES = new Set(["AGENTS.md", "CLAUDE.md"]);
+/**
+ * Markdown that is rarely a PRD, skipped at any depth. Applied first, so `.docnexusignore`
+ * can bring one back with a negation such as `!README.md`.
+ */
+export const DEFAULT_IGNORES = [
+  "README.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "CODE_OF_CONDUCT.md",
+  "SECURITY.md",
+  "LICENSE.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  ".*/", // hidden folders: .github, .kiro, .claude, .cursor, ...
+];
+
 const ALWAYS_SKIP_DIRS = new Set([".git", "node_modules", DOCNEXUS_DIR]);
 
 export function sha1(text: string): string {
@@ -39,7 +56,7 @@ export async function loadFolder(root: string): Promise<LoadResult> {
     throw new Error(`Not a directory: ${absRoot}`);
   }
 
-  const ig = ignore();
+  const ig = ignore().add(DEFAULT_IGNORES);
   for (const name of [".gitignore", ".docnexusignore"]) {
     const text = await readIfExists(path.join(absRoot, name));
     if (text) ig.add(text);
