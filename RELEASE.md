@@ -1,5 +1,30 @@
 # Releases
 
+## 0.1.1 — 2026-12-07
+
+### Summary
+
+First version published by the release workflow, which validates the npm trusted publisher configuration. The package contents are the same as 0.1.0 apart from the version.
+
+### Changes
+
+- Bump the version to 0.1.1 so the release workflow publishes through npm trusted publishing. 0.1.0 was published by hand.
+- Correct the one-time maintainer setup notes under 0.1.0 to match what was done: `0.0.0-stage` and `0.1.0` published by hand, trusted publisher added on npmjs.com, `v0.1.0` tagged by hand.
+- No application source changes.
+
+### Compatibility
+
+- No behavior change. 0.1.1 carries an npm provenance attestation; 0.1.0 does not.
+- Merge before 2026-12-09 11:11 UTC. The trusted publisher configuration expires then unless a publish through it succeeds.
+
+### Verification
+
+- `npm run typecheck` — passed
+- `npm test` — 6 files, 46 tests passed
+- `npm audit --omit=dev --audit-level=moderate` — 0 vulnerabilities
+- `npm run check:package` — passed: `@kaishj91/docnexus-mcp@0.1.1`, 41 files
+- Release-job version check — `0.1.1` is not on npm, so the workflow publishes it; `npm publish --dry-run` — tag `latest`, public access
+
 ## 0.1.0 — 2026-12-07
 
 ### Summary
@@ -32,11 +57,13 @@ First npm release, as `@kaishj91/docnexus-mcp`. From now on every push to `main`
 - Claude Code on native Windows needs a `cmd /c` wrapper around `npx`. `setup` does not add it; edit the entry by hand.
 - Node 20 is no longer supported. It could not run `commander@15` before this release either.
 - To release, bump `version` in `package.json` and `package-lock.json` (`npm version <patch|minor|major> --no-git-tag-version`) and add a matching `## X.Y.Z — YYYY-MM-DD` section at the top of this file in the same pull request.
-- One-time maintainer setup. npm can configure a trusted publisher only for a package that already exists:
-  1. Publish 0.1.0 manually from a clean clone of this commit (`npm ci && npm publish`), not from a working tree with local edits. Do this before merging, so the first `main` run skips the publish instead of failing.
-  2. Push the `v0.1.0` tag by hand. The release workflow tags only the versions it publishes.
-  3. On the day you merge the next version bump, run `npm trust github @kaishj91/docnexus-mcp --file release.yml --repo minhtrancmvn/docnexus --allow-publish`. Without `--allow-publish`, configurations created after 2026-09-03 default to staged publishing only. A new configuration expires unless a publish succeeds within 2 days.
-- npm generates provenance attestations automatically because the repository is public.
+- One-time maintainer setup, done on 2026-12-07. npm can configure a trusted publisher only for a package that already exists:
+  1. `0.0.0-stage` and `0.1.0` were published by hand as `kaishj91`, from a clean clone rather than a working tree with local edits.
+  2. The trusted publisher was added on npmjs.com: package Settings → Trusted Publisher → GitHub Actions, `minhtrancmvn/docnexus`, workflow `release.yml`, no environment, `npm publish` allowed. `npm trust github @kaishj91/docnexus-mcp --file release.yml --repo minhtrancmvn/docnexus --allow-publish` does the same; without `--allow-publish`, configurations created after 2026-09-03 default to staged publishing only.
+  3. A new configuration expires unless a publish through it succeeds within 2 days. 0.1.1 is that first workflow publish.
+  4. The `v0.1.0` tag was pushed by hand, because the release workflow tags only the versions it publishes.
+- If the configuration ever expires, delete it, add it again, and merge a version bump within 2 days. For a new package name, first publish a placeholder by hand: `npm version 0.0.0-bootstrap --no-git-tag-version && npm publish --tag bootstrap` (npm 11 requires `--tag` for prereleases).
+- npm generates provenance attestations for the versions the workflow publishes, because the repository is public. 0.1.0 was published by hand and has none.
 - Trusted publishing binds to the workflow filename, not to a branch: anyone with push access can publish by editing `release.yml` on any branch. To limit publishing to `main`, add a GitHub environment with a deployment branch rule and pass `--environment` to `npm trust`.
 
 ### Verification
