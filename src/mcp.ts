@@ -21,6 +21,7 @@ import {
 import { EXTRACTION_INSTRUCTIONS } from "./extract.js";
 import { buildProject, entityCandidates, nextDocs, reindexFolder, scanFolder, submitExtractions } from "./indexer.js";
 import { SEVERITY_GUIDE, attachSnippets } from "./judge.js";
+import { PACKAGE } from "./pkg.js";
 import { files, readJson, readRegistry } from "./store.js";
 import { weaklyRelated } from "./tfidf.js";
 import { SCHEMA_VERSION, type MetaFile } from "./types.js";
@@ -81,7 +82,7 @@ export function createMcpServer(options: McpOptions = {}): { server: McpServer; 
       : {};
   }
 
-  const server = new McpServer({ name: "docnexus", version: "0.2.0" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "docnexus", version: PACKAGE.version }, { instructions: SERVER_INSTRUCTIONS });
 
   const guarded =
     <A>(fn: (args: A) => Promise<unknown>) =>

@@ -1,21 +1,43 @@
 {
-  "name": "docnexus",
+  "name": "@kaishj91/docnexus-mcp",
   "version": "0.1.0",
   "description": "Entity-relationship knowledge graph over a folder of markdown PRDs",
   "type": "module",
   "bin": {
+    "docnexus-mcp": "dist/cli.js",
     "docnexus": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "prd",
+    "knowledge-graph",
+    "markdown"
+  ],
+  "homepage": "https://github.com/minhtrancmvn/docnexus#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minhtrancmvn/docnexus.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsc",
+    "build": "rm -rf dist && tsc",
+    "prepack": "npm run build",
     "dev": "tsc --watch",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:package": "node scripts/check-package.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.1.0",
