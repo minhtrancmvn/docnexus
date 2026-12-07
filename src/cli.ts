@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { Command, InvalidArgumentError } from "commander";
+import path from "node:path";
+import { initProject } from "./indexer.js";
 import { runUi } from "./ui/server.js";
 import { runMcpStdio } from "./mcp.js";
 import { loadFolder, renderTree } from "./loader.js";
@@ -7,6 +9,29 @@ import { EDITORS, hookResponse, setup, uninstall, type EditorId } from "./setup.
 
 const program = new Command();
 program.name("docnexus").description("MCP server: entity-relationship knowledge graph over a folder of markdown PRDs");
+
+program
+  .command("init")
+  .description("Register a PRD folder (default: current directory) so agents can index it. Makes no LLM calls.")
+  .argument("[path]", "folder of PRDs", ".")
+  .option("--skip-context-files", "don't write the managed DocNexus block into AGENTS.md / CLAUDE.md")
+  .action(async (folder: string, o: { skipContextFiles?: boolean }) => {
+    const root = path.resolve(folder);
+    let r;
+    try {
+      r = await initProject(root, { contextFiles: !o.skipContextFiles });
+    } catch (err) {
+      if (/No markdown files/.test((err as Error).message)) {
+        throw new Error(`${(err as Error).message}\nWrite your first PRD (a doc defining your core entities is a good start), then run init again.`);
+      }
+      throw err;
+    }
+    console.log(`Registered "${r.registry.name}" at ${r.registry.path}`);
+    console.log(`${r.docs} docs (${r.ignored} ignored), ${r.pending} need extraction${r.built ? " (already built before)" : ""}`);
+    if (r.contextFiles.length) console.log(`Updated ${r.contextFiles.join(", ")}`);
+    if (r.pending) console.log(`\nNext, ask your agent (it needs the docnexus MCP server enabled):\n  "${r.prompt}"`);
+    else console.log(`\n${r.next}`);
+  });
 
 program
   .command("tree")

@@ -42,3 +42,16 @@ This project is indexed by GitNexus as **docnexus** (475 symbols, 1198 relations
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->
+
+## Agent Orchestration
+
+### Agent Worktree Lifecycle
+
+- Clean up agent-created worktrees only after the agent's task is complete and its changes are committed and pushed.
+- Then remove that agent-created worktree immediately, run `git worktree prune`, and verify `git worktree list` has no stale agent-created worktrees.
+- Never remove active or user-created worktrees.
+
+### Background Work
+
+- Always tell the user when they must wait for a subagent or background task to finish before sending the next message.
+- Name what is still running and what completion signal to expect. When nothing is pending, no notice is needed.

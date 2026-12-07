@@ -5,7 +5,7 @@
 		}
     ],
     "settings": {
-        "window.zoomLevel": -1,
+        "window.zoomLevel": -1.5,
         "workbench.colorCustomizations": {
             "activityBar.activeBackground": "#ff3333",
             "activityBar.background": "#ff3333",

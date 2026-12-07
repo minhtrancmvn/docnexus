@@ -6,6 +6,28 @@ Inspired by [GitNexus](https://github.com/)'s knowledge graph for code — but i
 
 **It is just an MCP server.** Any MCP client (Claude Code, Cursor, VS Code, Kiro, ...) can run it, and the connected agent does the LLM work, so there are no API keys. The browser UI is an **optional** companion for visually inspecting the graph. Both share the same on-disk graph cache.
 
+## Install
+
+Needs Node.js 22.12 or later.
+
+```
+npx -y @kaishj91/docnexus-mcp setup --dry-run    # preview the editor config changes
+npx -y @kaishj91/docnexus-mcp setup              # add the MCP server to every detected editor
+npx -y @kaishj91/docnexus-mcp init path/to/prds  # register a PRD folder and print what to ask your agent
+```
+
+`setup` adds the server to the Claude Code, Cursor, VS Code and Kiro configs it finds and backs each file up once. To add it by hand, use this entry (VS Code keeps it under `servers` instead of `mcpServers`):
+
+```json
+{
+  "mcpServers": {
+    "docnexus": { "command": "npx", "args": ["-y", "@kaishj91/docnexus-mcp", "mcp"] }
+  }
+}
+```
+
+Editors pick up new releases on their next start. Claude Code on native Windows needs `cmd /c` in front of `npx`. After `npm install -g @kaishj91/docnexus-mcp`, the same commands are `docnexus setup`, `docnexus init`, and so on.
+
 ## Why
 
 When you change a PRD, the hard question isn't "what does this doc say" — it's "what *else* does this touch?" Change `Walker.timeslot` from 30-minute to 60-minute blocks, and somewhere a scheduling rule assumes 30-minute granularity. PRD Analyzer finds that connection for you and flags how hard the change is likely to hit it.
@@ -14,7 +36,7 @@ When you change a PRD, the hard question isn't "what does this doc say" — it's
 
 DocNexus is an MCP server. It makes no LLM calls and needs no API key: the agent connected to it does the reading and judging, and the server stores and traverses the graph.
 
-1. **Register** a folder of markdown PRDs (`prd_reindex path=...`). The server lists which docs need extracting.
+1. **Register** a folder of markdown PRDs: `docnexus init <folder>` from a terminal, or `prd_reindex path=...` from the agent. The server lists which docs need extracting. Repository files (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE.md`), agent files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) and hidden folders are skipped by default. `.gitignore` and `.docnexusignore` apply on top, and a negation such as `!README.md` brings one back.
 2. **Extract** — the agent calls `prd_next_docs`, reads each doc, and submits entities, attributes, rules, and relationships with `prd_submit_extractions`. Results are cached by content hash, so after PRDs change only the changed docs are pending.
 3. **Resolve** — `prd_entity_candidates` lists every entity. The agent decides which names are the same concept and builds with `prd_build_graph`. Its merge and delete decisions are saved and reused on rebuilds.
 4. **Analyze** — `prd_impact entity_name=Walker.timeslot` (or `prd_analyze` for a whole draft) traverses the graph up to depth 2 and returns connected docs with the connection path, a baseline severity, and a snippet of each doc.
@@ -43,7 +65,7 @@ Each result card shows a connection path (*why* the doc surfaced), a color-coded
 
 ## MCP server
 
-Run `node dist/cli.js` (stdio). The server sends the workflow to the agent as MCP `instructions` when it connects. One server serves many projects (`~/.docnexus/registry.json`); every tool takes an optional `project`.
+Run `npx -y @kaishj91/docnexus-mcp` (stdio), or `node dist/cli.js` from a source checkout. The server sends the workflow to the agent as MCP `instructions` when it connects. One server serves many projects (`~/.docnexus/registry.json`); every tool takes an optional `project`.
 
 | Tool | What it does |
 |---|---|
@@ -61,7 +83,7 @@ Run `node dist/cli.js` (stdio). The server sends the workflow to the agent as MC
 
 Resources: `docnexus://projects`, `docnexus://project/{name}/context`, `.../entities`, `.../graph`.
 
-Optional extras: `docnexus ui` (browser graph view and draft analysis on localhost), `docnexus setup` (writes the MCP entry into detected editor configs; `--dry-run` first), `docnexus tree <folder>`.
+Optional extras: `docnexus init [folder]` (registers a PRD folder, writes the agent context block into its `AGENTS.md` and `CLAUDE.md`, and prints what to ask the agent; `--skip-context-files` leaves those files alone), `docnexus ui` (browser graph view and draft analysis on localhost), `docnexus setup` (writes the MCP entry into detected editor configs; `--dry-run` first), `docnexus tree <folder>`. Without a global install, run them as `npx -y @kaishj91/docnexus-mcp <command>`.
 
 ## Tech stack
 
@@ -79,7 +101,9 @@ Optional extras: `docnexus ui` (browser graph view and draft analysis on localho
 
 ## Status
 
-Implemented and tested with a scripted agent (42 tests). Not yet tried with a real agent against a real PRD folder. See [DECISIONS.md](DECISIONS.md) for what was decided and what is left. The original design is in [build-specs.md](build-specs.md); where it mentions server-side LLM calls, a review gate, or an indexing CLI, the agent-driven design above replaces it.
+Implemented and tested with a scripted agent (49 tests). Not yet tried with a real agent against a real PRD folder. See [DECISIONS.md](DECISIONS.md) for what was decided and what is left. The original design is in [build-specs.md](build-specs.md); where it mentions server-side LLM calls, a review gate, or an indexing CLI, the agent-driven design above replaces it.
+
+To run from source:
 
 ```
 npm install && npm run build
