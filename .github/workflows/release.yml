@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Run releases one at a time and never cancel one mid-publish. `npm publish`
+# moves the `latest` dist-tag, so an older commit must not publish after a newer
+# one. A newer push replaces a still-pending run, so the newest version wins.
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC); no npm token secret
+    outputs:
+      name: ${{ steps.package.outputs.name }}
+      version: ${{ steps.package.outputs.version }}
+      published: ${{ steps.publish.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Trusted publishing needs Node 22.14+ and npm 11.5.1+; Node 22 bundles npm 10.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check npm for this version
+        id: package
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "node $(node --version), npm $(npm --version)"
+          if [ "$(npm view "${name}@${version}" version 2>/dev/null)" = "${version}" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Publish skipped::${name}@${version} is already on npm. Bump the version in package.json to release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Dependency install scripts are not needed to build and must not run
+      # in a job that can mint npm publish credentials.
+      - name: Install dependencies
+        if: steps.package.outputs.exists == 'false'
+        run: npm ci --ignore-scripts
+      # prepack builds dist/ before the tarball is created.
+      - name: Publish to npm
+        id: publish
+        if: steps.package.outputs.exists == 'false'
+        run: npm publish
+
+  tag:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Push release tag
+        env:
+          NAME: ${{ needs.publish.outputs.name }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          tag="v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            echo "::notice title=Tag exists::${tag} already exists; leaving it unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${tag}" -m "${NAME} ${VERSION}"
+          git push origin "refs/tags/${tag}"

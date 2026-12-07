@@ -95,6 +95,16 @@ describe("setup / uninstall", () => {
     expect(pre).toHaveLength(1);
     expect(pre[0].hooks[0].command).toContain("hook");
   });
+
+  it("registers the npm package through npx by default, not absolute paths", async () => {
+    await setup({ home, editors: ["cursor"], hook: true });
+    expect(read(path.join(home, ".cursor", "mcp.json")).mcpServers.docnexus).toEqual({
+      command: "npx",
+      args: ["-y", "@kaishj91/docnexus-mcp", "mcp"],
+    });
+    const pre = read(path.join(home, ".claude", "settings.json")).hooks.PreToolUse;
+    expect(pre[0].hooks[0].command).toBe("'npx' '-y' '@kaishj91/docnexus-mcp' 'hook' # docnexus-hook");
+  });
 });
 
 describe("hook", () => {

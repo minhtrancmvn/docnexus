@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { PACKAGE } from "./pkg.js";
 import { readRegistry } from "./store.js";
 
 export type EditorId = "claude" | "cursor" | "vscode" | "kiro";
@@ -41,7 +41,7 @@ export interface SetupOptions {
   /** Also install the Claude Code PreToolUse hook. */
   hook?: boolean;
   dryRun?: boolean;
-  /** Command that starts the stdio server. Default: this build's cli.js. */
+  /** Command that starts the stdio server. Default: `npx -y <package> mcp`. */
   command?: { command: string; args: string[] };
 }
 
@@ -52,9 +52,13 @@ export interface Action {
   detail?: string;
 }
 
+/**
+ * Start the server through npx by package name, not by absolute path. Absolute paths to the
+ * Node binary and to this copy of cli.js break when the npx cache is cleared or Node is upgraded,
+ * and they keep editors on the copy that ran setup. `mcp` stays last: hookCommand replaces it.
+ */
 export function defaultCommand(): { command: string; args: string[] } {
-  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "cli.js");
-  return { command: process.execPath, args: [cli, "mcp"] };
+  return { command: "npx", args: ["-y", PACKAGE.name, "mcp"] };
 }
 
 async function exists(p: string): Promise<boolean> {
