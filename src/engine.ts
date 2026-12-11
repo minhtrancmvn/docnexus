@@ -1,3 +1,4 @@
+import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fromGraphFile, type Graphology } from "./graph.js";
 import { loadFolder } from "./loader.js";
@@ -22,11 +23,22 @@ export interface Project {
 export async function resolveEntry(name?: string): Promise<RegistryEntry> {
   const entries = await readRegistry();
   if (entries.length === 0) {
-    throw new ProjectError("No projects are registered. Run `docnexus index <folder>` first.");
+    throw new ProjectError("No projects are registered. Run `docnexus init` in the PRD folder, or call prd_reindex with its path.");
   }
   if (name) {
     const abs = path.resolve(name);
-    const hit = entries.find((e) => e.name === name || e.path === abs);
+    let hit = entries.find((e) => e.name === name || e.path === abs);
+    if (!hit) {
+      // Same folder through a symlink (macOS /var -> /private/var, a linked docs folder, ...).
+      const real = (p: string) => fs.realpath(p).catch(() => p);
+      const want = await real(abs);
+      for (const e of entries) {
+        if ((await real(e.path)) === want) {
+          hit = e;
+          break;
+        }
+      }
+    }
     if (!hit) {
       throw new ProjectError(`Unknown project "${name}". Registered: ${entries.map((e) => e.name).join(", ")}`);
     }

@@ -231,6 +231,66 @@ export async function entityCandidates(root: string): Promise<Candidates> {
   };
 }
 
+export interface ResolvedModel {
+  /** Normalization merges plus the agent's merges. */
+  merges: MergeProposal[];
+  /** Raw entity name -> canonical key. */
+  rootOf: (name: string) => string;
+  /** Canonical keys removed by the agent. */
+  deletedEntities: string[];
+  /** `${docPath}::${canonicalKey}` -> forced role. */
+  roleOverrides: Record<string, "defines" | "references">;
+  warnings: string[];
+}
+
+/** Apply stored decisions to a set of extractions. Shared by the build, checks, and change detection. */
+export function resolveModel(extractions: Map<string, Extraction>, decisions: Decisions): ResolvedModel {
+  const names = collectEntityNames(extractions);
+  const known = new Set(names.keys());
+  const warnings: string[] = [];
+  // Names the agent gave that match nothing in the current extractions are reported, not fatal.
+  for (const m of decisions.merges) {
+    for (const n of [m.canonical, ...m.aliases]) {
+      if (!known.has(normalizeName(n))) warnings.push(`Merge refers to unknown entity "${n}"; ignored.`);
+    }
+  }
+  const merges = [...normalizationMerges(names), ...decisions.merges];
+  const keyMap = buildKeyMap(merges, known);
+  const rootOf = (n: string) => keyMap.get(normalizeName(n)) ?? normalizeName(n);
+  for (const d of decisions.deletedEntities) {
+    if (!known.has(normalizeName(d))) warnings.push(`Deleted entity "${d}" matches nothing; ignored.`);
+  }
+  const roleOverrides: Record<string, "defines" | "references"> = {};
+  for (const [k, role] of Object.entries(decisions.roleOverrides)) {
+    const [docPath, ...rest] = k.split("::");
+    roleOverrides[`${docPath}::${rootOf(rest.join("::"))}`] = role;
+  }
+  return { merges, rootOf, deletedEntities: decisions.deletedEntities.map(rootOf), roleOverrides, warnings };
+}
+
+/** The extractions the last build used, so later changes can be diffed against them. */
+export interface Baseline {
+  schemaVersion: number;
+  indexedAt: string;
+  docs: Record<string, { sha1: string; extraction: Extraction | null }>;
+}
+
+/**
+ * Load the last build's baseline. Indexes built before baselines existed fall back to the
+ * extraction cache via meta.docHashes (missing entries come back as null).
+ */
+export async function loadBaseline(root: string): Promise<Baseline | null> {
+  const stored = await readJson<Baseline>(files.baseline(root));
+  if (stored && stored.schemaVersion === SCHEMA_VERSION) return stored;
+  const meta = await readJson<MetaFile>(files.meta(root));
+  if (!meta) return null;
+  const docs: Baseline["docs"] = {};
+  for (const [p, sha] of Object.entries(meta.docHashes ?? {})) {
+    docs[p] = { sha1: sha, extraction: await readCached(files.extractionCache(root), sha) };
+  }
+  return { schemaVersion: SCHEMA_VERSION, indexedAt: meta.indexedAt, docs };
+}
+
 export interface BuildInput {
   /** Replaces the stored agent merges when given. */
   merges?: { canonical: string; aliases: string[]; reason?: string }[];
@@ -253,9 +313,6 @@ export async function buildProject(root: string, input: BuildInput = {}): Promis
   const release = await acquireLock(root);
   try {
     const scan = await scanFolder(root);
-    const names = collectEntityNames(scan.extractions);
-    const warnings: string[] = [];
-
     const decisions = await loadDecisions(root);
     if (input.merges) {
       decisions.merges = input.merges.map((m) => ({
@@ -269,26 +326,8 @@ export async function buildProject(root: string, input: BuildInput = {}): Promis
     if (input.deletedEntities) decisions.deletedEntities = input.deletedEntities;
     if (input.roleOverrides) decisions.roleOverrides = input.roleOverrides;
 
-    // Names the agent gave that match nothing in the current extractions are reported, not fatal.
-    const known = new Set(names.keys());
-    for (const m of decisions.merges) {
-      for (const n of [m.canonical, ...m.aliases]) {
-        if (!known.has(normalizeName(n))) warnings.push(`Merge refers to unknown entity "${n}"; ignored.`);
-      }
-    }
-    const merges = [...normalizationMerges(names), ...decisions.merges];
-    const keyMap = buildKeyMap(merges, known);
-    const rootOf = (n: string) => keyMap.get(normalizeName(n)) ?? normalizeName(n);
-    const deletedEntities = decisions.deletedEntities.map(rootOf);
-    for (const d of decisions.deletedEntities) {
-      if (!known.has(normalizeName(d))) warnings.push(`Deleted entity "${d}" matches nothing; ignored.`);
-    }
-    const roleOverrides: Record<string, "defines" | "references"> = {};
-    for (const [k, role] of Object.entries(decisions.roleOverrides)) {
-      const [docPath, ...rest] = k.split("::");
-      roleOverrides[`${docPath}::${rootOf(rest.join("::"))}`] = role;
-    }
-
+    const model = resolveModel(scan.extractions, decisions);
+    const { merges, deletedEntities, roleOverrides, warnings } = model;
     const graph = buildGraph({ docs: scan.docs, parsed: scan.parsed, metadata: scan.metadata, extractions: scan.extractions, merges, deletedEntities, roleOverrides });
     const graphFile = toGraphFile(graph);
     const meta: MetaFile = {
@@ -305,6 +344,12 @@ export async function buildProject(root: string, input: BuildInput = {}): Promis
     await writeJsonAtomic(files.graph(root), graphFile);
     await writeJsonAtomic(files.meta(root), meta);
     await writeJsonAtomic(files.decisions(root), decisions);
+    const baseline: Baseline = {
+      schemaVersion: SCHEMA_VERSION,
+      indexedAt: meta.indexedAt,
+      docs: Object.fromEntries(scan.docs.map((d) => [d.path, { sha1: d.sha1, extraction: scan.extractions.get(d.path) ?? null }])),
+    };
+    await writeJsonAtomic(files.baseline(root), baseline);
     const registry = await registerProject(root, { indexedAt: meta.indexedAt, folderHash: scan.folderHash });
     const contextFiles = input.writeContextFiles ? await writeContextFiles(root, registry.name) : [];
     return { registry, meta, pendingDocs: scan.pending.map((d) => d.path), warnings, contextFiles };

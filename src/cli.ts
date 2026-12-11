@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { Command, InvalidArgumentError } from "commander";
+import { promises as fs } from "node:fs";
 import path from "node:path";
+import { CHECK_DESCRIPTIONS, checkProject, type CheckLevel } from "./check.js";
+import { loadProject, resolveEntry } from "./engine.js";
+import { writeExports, type ExportFormat } from "./export.js";
 import { initProject } from "./indexer.js";
+import { files } from "./store.js";
 import { runUi } from "./ui/server.js";
 import { runMcpStdio } from "./mcp.js";
 import { loadFolder, renderTree } from "./loader.js";
@@ -28,9 +33,80 @@ program
     }
     console.log(`Registered "${r.registry.name}" at ${r.registry.path}`);
     console.log(`${r.docs} docs (${r.ignored} ignored), ${r.pending} need extraction${r.built ? " (already built before)" : ""}`);
-    if (r.contextFiles.length) console.log(`Updated ${r.contextFiles.join(", ")}`);
+    if (r.contextFiles.length) {
+      console.log(`Updated ${r.contextFiles.join(", ")}: agents working here will keep the index current on their own.`);
+      const repo = await gitRoot(root);
+      if (repo && repo !== root) {
+        console.log(
+          `Note: this folder is inside the repo at ${repo}. Claude Code reads ${path.relative(repo, root)}/CLAUDE.md when it works in this folder, ` +
+            `but some agents only read AGENTS.md at the repo root. If yours does, copy the DocNexus block there.`,
+        );
+      }
+    }
     if (r.pending) console.log(`\nNext, ask your agent (it needs the docnexus MCP server enabled):\n  "${r.prompt}"`);
     else console.log(`\n${r.next}`);
+  });
+
+/** Nearest ancestor (or the folder itself) containing `.git`, or null. */
+async function gitRoot(dir: string): Promise<string | null> {
+  for (let d = dir; ; d = path.dirname(d)) {
+    if (await fs.stat(path.join(d, ".git")).then(() => true, () => false)) return d;
+    if (path.dirname(d) === d) return null;
+  }
+}
+
+/** Load a built project by folder path (CLI commands take paths, not registry names). */
+async function builtProject(folder: string) {
+  return loadProject(await resolveEntry(path.resolve(folder)));
+}
+
+program
+  .command("check")
+  .description("Consistency checks on a built PRD graph (no LLM). Exits 1 if any error-level finding.")
+  .argument("[path]", "folder of PRDs", ".")
+  .option("--level <level>", "minimum level to show: error, warning, info", "info")
+  .option("--json", "print the full report as JSON")
+  .action(async (folder: string, o: { level: string; json?: boolean }) => {
+    if (!["error", "warning", "info"].includes(o.level)) throw new InvalidArgumentError("--level must be error, warning, or info");
+    const project = await builtProject(folder);
+    const report = await checkProject(project, { minLevel: o.level as CheckLevel, limit: 10_000 });
+    if (o.json) console.log(JSON.stringify(report, null, 2));
+    else {
+      const { errors, warnings, info } = report.summary;
+      console.log(`${errors} error(s), ${warnings} warning(s), ${info} info`);
+      let kind = "";
+      for (const f of report.findings) {
+        if (f.kind !== kind) {
+          kind = f.kind;
+          console.log(`\n${f.level.toUpperCase()} ${f.kind}: ${CHECK_DESCRIPTIONS[f.kind]}`);
+        }
+        console.log(`  - ${f.message}`);
+      }
+    }
+    if (report.summary.errors > 0) process.exitCode = 1;
+  });
+
+program
+  .command("export")
+  .description("Write a data dictionary and a Mermaid ER diagram from a built PRD graph")
+  .argument("[path]", "folder of PRDs", ".")
+  .option("--out <dir>", "output folder (default: <path>/.docnexus/exports)")
+  .option("--format <list>", "comma-separated: dictionary, erd", "dictionary,erd")
+  .option("--entities <list>", "comma-separated entity names to include (default: all)")
+  .option("--depth <n>", "with --entities, include entities this many relationship hops away", "0")
+  .action(async (folder: string, o: { out?: string; format: string; entities?: string; depth: string }) => {
+    const formats = o.format.split(",").map((f) => f.trim()).filter(Boolean);
+    const bad = formats.filter((f) => f !== "dictionary" && f !== "erd");
+    if (bad.length || formats.length === 0) throw new InvalidArgumentError(`--format must list dictionary and/or erd (got: ${o.format})`);
+    const depth = Number(o.depth);
+    if (!Number.isInteger(depth) || depth < 0) throw new InvalidArgumentError("--depth must be a non-negative integer");
+    const project = await builtProject(folder);
+    const out = path.resolve(o.out ?? files.exports(project.entry.path));
+    const written = await writeExports(project, out, formats as ExportFormat[], {
+      entities: o.entities?.split(",").map((e) => e.trim()).filter(Boolean),
+      depth,
+    });
+    for (const f of written) console.log(`wrote ${f}`);
   });
 
 program

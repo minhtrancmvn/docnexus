@@ -82,7 +82,7 @@ async function loadProjects() {
   const { projects } = await api("/api/projects");
   const sel = $("project");
   sel.innerHTML = projects.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
-  if (!projects.length) { $("status").textContent = "No projects registered. Run: docnexus index <folder>"; return; }
+  if (!projects.length) { $("status").textContent = "No projects registered. Run docnexus init in your PRD folder, then ask your agent to index it."; return; }
   sel.onchange = loadGraph;
   await loadGraph();
 }
@@ -93,7 +93,7 @@ async function loadGraph() {
   data = await api("/api/graph?project=" + encodeURIComponent($("project").value));
   const c = data.meta.counts;
   $("status").innerHTML = esc(c.docs + " docs → " + c.entities + " entities → " + c.edges + " edges") +
-    (data.stale ? ' <span class="stale">· stale: ' + esc(JSON.stringify(data.stale)) + " (run docnexus index)</span>" : "");
+    (data.stale ? ' <span class="stale">· stale: ' + esc(JSON.stringify(data.stale)) + " (ask your agent to refresh the index)</span>" : "");
   showOverview();
 }
 

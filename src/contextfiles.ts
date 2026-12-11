@@ -1,25 +1,37 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { PACKAGE } from "./pkg.js";
 
 export const START = "<!-- docnexus:start -->";
 export const END = "<!-- docnexus:end -->";
 
+/**
+ * The managed block `docnexus init` writes into AGENTS.md and CLAUDE.md. Written as triggers
+ * ("when X happens, do Y") so agents keep the graph current without the user running anything.
+ * No absolute paths: the file is usually committed and read on other machines.
+ */
 export function contextBlock(projectName: string): string {
   return `${START}
 ## DocNexus: PRD knowledge graph
 
-This folder is indexed by DocNexus as project \`${projectName}\`. The graph maps entities, attributes, and business rules across the PRDs, and which docs define or reference each.
+The PRDs in this folder are indexed by DocNexus as project \`${projectName}\`. Use the \`docnexus\` MCP tools on your own, without waiting to be asked, and pass \`project: "${projectName}"\` to every tool (this folder's absolute path also works). If the tools aren't available, tell the user to add the MCP server: \`npx -y ${PACKAGE.name}\`.
 
-**Workflow rule:** before editing or adding a PRD, run \`prd_impact\` on each entity or attribute it touches and review the HIGH-severity connections.
+### When to use it
 
-MCP tools (pass \`project: "${projectName}"\` when more than one project is registered):
-- \`prd_impact\` \`entity_name\` (e.g. \`Walker.timeslot\`), optional \`change\`: blast radius with LOW/MEDIUM/HIGH severity per connected doc.
-- \`prd_query\` \`query\`: find entities, rules, and docs by natural language.
-- \`prd_context\` \`name\`: everything known about one entity, attribute, rule, or doc.
-- \`prd_index_status\`: counts, last indexed time, and whether PRDs changed since indexing.
-- \`prd_reindex\`: refresh the graph after PRDs change (only changed docs are re-extracted).
+- **When you start working in this folder:** call \`prd_index_status\`.
+  - Unknown project (for example a fresh clone): call \`prd_reindex\` with \`path\` set to this folder, then index it.
+  - \`built: false\`: index it. Loop \`prd_next_docs\` -> read each doc -> \`prd_submit_extractions\` until nothing is pending, then \`prd_entity_candidates\`, decide merges, and \`prd_build_graph\`.
+  - \`stale: true\`: refresh it (below).
+- **Before you edit or add a PRD:** run \`prd_impact\` on each entity or field you will change, or \`prd_analyze\` on the draft. Tell the user about HIGH connections before writing.
+- **After any PRD here is added, edited, moved, or deleted** (by you or by the user), refresh the index:
+  1. \`prd_reindex\`, then \`prd_next_docs\` and \`prd_submit_extractions\` until nothing is pending. Only changed docs come back.
+  2. \`prd_detect_changes\`: summarize what changed and which other PRDs it affects, HIGH first. Fix or flag the affected PRDs.
+  3. \`prd_entity_candidates\` if new entities appeared, then \`prd_build_graph\`. This makes the current state the baseline for the next change.
+- **Questions about the requirements:** use \`prd_query\`, \`prd_context\`, and \`prd_trace\` before grepping the docs.
+- **Before a review or release, or when asked about consistency:** run \`prd_check\`.
+- **When asked for a data dictionary or ERD:** \`prd_export\` with \`format: "dictionary"\` or \`"erd"\`.
 
-Start with the resource \`docnexus://project/${projectName}/context\` for an overview. If a tool response says \`stale: true\`, run \`prd_reindex\` first.
+Severities are a rule-based baseline; refine them from each connection's path, rules, and snippet. The user makes the final call.
 ${END}`;
 }
 

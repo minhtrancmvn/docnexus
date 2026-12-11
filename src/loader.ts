@@ -5,6 +5,8 @@ import ignore from "ignore";
 import type { LoadedDoc } from "./types.js";
 
 export const DOCNEXUS_DIR = ".docnexus";
+/** First line of markdown DocNexus generates (data dictionary, ERD page). Such files are never indexed. */
+export const GENERATED_MARKER = "<!-- docnexus:generated -->";
 /** Written by DocNexus itself at the folder root; indexing them would feed the tool its own output. */
 const GENERATED_ROOT_FILES = new Set(["AGENTS.md", "CLAUDE.md"]);
 /**
@@ -82,6 +84,10 @@ export async function loadFolder(root: string): Promise<LoadResult> {
           continue;
         }
         const content = await fs.readFile(abs, "utf8");
+        if (content.trimStart().startsWith(GENERATED_MARKER)) {
+          ignoredCount++;
+          continue;
+        }
         docs.push({ path: rel, content, sha1: sha1(content) });
       }
     }

@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { Connection, Project } from "./engine.js";
+import type { Project } from "./engine.js";
 
 /**
  * Severity is judged by the calling agent, not the server. The server supplies a rule-based
@@ -31,7 +31,7 @@ export function relevantSnippet(content: string, terms: string[], maxChars = 600
 export type WithSnippet<T> = T & { snippet?: string };
 
 /** Attach a relevant snippet to each connection (best effort: a doc removed since indexing gets none). */
-export async function attachSnippets<T extends Connection>(
+export async function attachSnippets<T extends { doc: { path: string } }>(
   project: Project,
   connections: T[],
   subjects: string[],
