@@ -51,6 +51,13 @@ describe("engine", () => {
     expect(report.connections[0]!.severity).toBe("HIGH");
   });
 
+  it("finds a project by a symlinked path", async () => {
+    const link = `${root}-link`;
+    await fs.symlink(root, link);
+    expect((await resolveEntry(link)).path).toBe((await resolveEntry()).path);
+    await fs.rm(link);
+  });
+
   it("matches aliases and plurals", async () => {
     const p = await loadProject(await resolveEntry());
     expect(impactFor(p, "walkers").matched[0]!.id).toBe("entity:walker");
@@ -70,8 +77,9 @@ describe("MCP server", () => {
     expect(client.getInstructions()).toContain("prd_next_docs");
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual([
-      "prd_analyze", "prd_build_graph", "prd_context", "prd_entity_candidates", "prd_impact", "prd_index_status",
-      "prd_list_projects", "prd_next_docs", "prd_query", "prd_reindex", "prd_submit_extractions",
+      "prd_analyze", "prd_build_graph", "prd_check", "prd_context", "prd_detect_changes", "prd_entity_candidates", "prd_export",
+      "prd_impact", "prd_index_status", "prd_list_projects", "prd_next_docs", "prd_query", "prd_reindex", "prd_submit_extractions",
+      "prd_trace",
     ]);
     const projects = JSON.parse((await client.readResource({ uri: "docnexus://projects" })).contents[0]!.text as string);
     const name = projects[0].name;
@@ -177,5 +185,36 @@ describe("MCP server", () => {
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/Multiple projects/);
     expect((await call("prd_list_projects")).json().projects).toHaveLength(2);
+  });
+
+  it("serves prd_check, prd_export, prd_trace and prd_detect_changes", async () => {
+    const { call } = await connect();
+    const check = (await call("prd_check")).json();
+    expect(check.summary.errors).toBe(1);
+    expect(check.kinds["broken-link"]).toMatch(/links to a markdown file/);
+    expect((await call("prd_check", { min_level: "error" })).json().findings.every((f: { level: string }) => f.level === "error")).toBe(true);
+
+    const erd = (await call("prd_export", { format: "erd", write: true })).json();
+    expect(erd.content.startsWith("erDiagram")).toBe(true);
+    expect(erd.written.map((f: string) => path.basename(f)).sort()).toEqual(["erd.md", "erd.mmd"]);
+    await expect(fs.stat(path.join(root, ".docnexus", "exports", "erd.mmd"))).resolves.toBeDefined();
+    const dict = (await call("prd_export", { format: "dictionary", entities: ["Job"] })).json();
+    expect(dict.content).toContain("## Job");
+    expect(dict.content).not.toContain("## Walker");
+    expect((await call("prd_export", { format: "pdf" })).isError).toBe(true);
+
+    const trace = (await call("prd_trace", { from: "Walker", to: "Job" })).json();
+    expect(trace).toMatchObject({ found: true, hops: 1 });
+
+    expect((await call("prd_detect_changes")).json().summary).toMatch(/No PRDs changed/);
+    await fs.appendFile(path.join(root, PROFILE), "\nEdited.\n");
+    await call("prd_reindex");
+    const batch = (await call("prd_next_docs")).json();
+    const edited = { docType: "definition", entities: [{ name: "Walker", role: "defines", attributes: [{ name: "kyc_status", type: "enum" }, { name: "timeslot", type: "string" }] }] };
+    await call("prd_submit_extractions", { extractions: [{ path: PROFILE, sha1: batch.docs[0].sha1, extraction: edited }] });
+    const changes = (await call("prd_detect_changes")).json();
+    expect(changes.severity).toBe("HIGH");
+    expect(changes.severityGuide).toContain("HIGH");
+    expect(changes.affected.some((a: { snippet?: string }) => typeof a.snippet === "string")).toBe(true);
   });
 });

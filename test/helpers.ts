@@ -60,15 +60,24 @@ const EXTRACTIONS: Record<string, unknown> = {
   },
 };
 
-export function extractionFor(docPath: string): unknown {
+export type Overrides = Record<string, unknown>;
+
+/** Canned extraction for a doc. `overrides` keys are file-name suffixes, like EXTRACTIONS. */
+export function extractionFor(docPath: string, overrides: Overrides = {}): unknown {
+  for (const [file, value] of Object.entries(overrides)) if (docPath.endsWith(file)) return value;
   for (const [file, value] of Object.entries(EXTRACTIONS)) if (docPath.endsWith(file)) return value;
   return { docType: "specification", entities: [], relationships: [], rules: [] };
 }
 
 /** Plays the calling agent: scan, extract every pending doc from canned data, then build. */
+/** Base extraction for a fixture doc, for tests that tweak one field. */
+export function baseExtraction(file: string): Record<string, unknown> {
+  return structuredClone(EXTRACTIONS[file]) as Record<string, unknown>;
+}
+
 export async function agentIndex(
   root: string,
-  opts: { skip?: string[]; build?: BuildInput } = {},
+  opts: { skip?: string[]; build?: BuildInput; extractions?: Overrides } = {},
 ): Promise<BuildResult> {
   await reindexFolder(root);
   const skip = opts.skip ?? [];
@@ -77,7 +86,7 @@ export async function agentIndex(
     if (batch.docs.length === 0) break;
     await submitExtractions(
       root,
-      batch.docs.map((d) => ({ path: d.path, sha1: d.sha1, extraction: extractionFor(d.path) })),
+      batch.docs.map((d) => ({ path: d.path, sha1: d.sha1, extraction: extractionFor(d.path, opts.extractions) })),
     );
   }
   return buildProject(root, opts.build);

@@ -4,6 +4,10 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mc
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { analyzeDraft } from "./analyze.js";
+import { detectChanges } from "./changes.js";
+import { CHECK_DESCRIPTIONS, CHECK_KINDS, checkProject, type CheckKind, type CheckLevel } from "./check.js";
+import { renderExport, writeExports, type ExportFormat } from "./export.js";
+import { tracePath } from "./trace.js";
 import {
   ProjectCache,
   ProjectError,
@@ -34,13 +38,17 @@ const SERVER_INSTRUCTIONS = `DocNexus is a knowledge graph over a folder of mark
 
 Querying (project must be built):
 - Before editing or adding a PRD, call prd_impact for each entity or attribute it touches (or prd_analyze for a whole draft) and review HIGH connections.
-- prd_query / prd_context to look things up. If a response says stale: true, refresh the index.
+- prd_query / prd_context to look things up; prd_trace to see how two things connect.
+- prd_check lists consistency problems (undefined entities, conflicting types, broken links, ...).
+- prd_export produces a data dictionary or a Mermaid ER diagram.
+- If a response says stale: true, refresh the index.
 
 Indexing or refreshing a folder:
 1. prd_reindex (pass path the first time). It reports how many docs are pending.
 2. Loop: prd_next_docs -> read each doc -> prd_submit_extractions, until pending is 0.
-3. prd_entity_candidates -> decide which entities are the same concept.
-4. prd_build_graph with your merges.
+3. After PRDs changed (not on the first build): prd_detect_changes shows what changed semantically and which other PRDs it hits. Review it before rebuilding.
+4. prd_entity_candidates -> decide which entities are the same concept.
+5. prd_build_graph with your merges. This also makes the current state the baseline for the next prd_detect_changes.
 Only new or changed docs are pending after a refresh.`;
 
 const projectParam = z.string().optional().describe("Registered project name or folder path. Optional when only one project is registered.");
@@ -319,6 +327,82 @@ export function createMcpServer(options: McpOptions = {}): { server: McpServer; 
   );
 
   server.registerTool(
+    "prd_check",
+    {
+      description:
+        "Consistency checks over the built graph, no LLM: entities referenced but never defined, entities defined in several PRDs, attribute type or required/optional conflicts, differing constraints, rules that point at nothing, broken links, orphan and unextracted PRDs.",
+      inputSchema: {
+        project: projectParam,
+        kinds: z.array(z.enum(CHECK_KINDS)).optional().describe("Only these checks. Default: all."),
+        min_level: z.enum(["error", "warning", "info"]).optional().describe("Drop findings below this level. Default: info (everything)."),
+        limit: z.number().int().min(1).max(1000).optional().describe("Max findings returned (default 100). Summary counts include the rest."),
+      },
+    },
+    guarded(async ({ project, kinds, min_level, limit }: { project?: string; kinds?: CheckKind[]; min_level?: CheckLevel; limit?: number }) => {
+      const p = await cache.get(project);
+      const report = await checkProject(p, { kinds, minLevel: min_level, limit });
+      const present = Object.keys(report.byKind) as CheckKind[];
+      return { ...report, kinds: Object.fromEntries(present.map((k) => [k, CHECK_DESCRIPTIONS[k]])), ...(await staleHint(p)) };
+    }),
+  );
+
+  server.registerTool(
+    "prd_export",
+    {
+      description:
+        "Export the graph as a markdown data dictionary (entities, fields, types, constraints, defining PRDs, rules) or a Mermaid erDiagram. Returns the text; with write=true also saves it under <folder>/.docnexus/exports/.",
+      inputSchema: {
+        project: projectParam,
+        format: z.enum(["dictionary", "erd"]),
+        entities: z.array(z.string()).optional().describe("Only these entities. Default: all."),
+        depth: z.number().int().min(0).max(5).optional().describe("With `entities`, also include entities this many relationship hops away."),
+        write: z.boolean().optional().describe("Also write the file(s) to <folder>/.docnexus/exports/."),
+      },
+    },
+    guarded(async ({ project, format, entities, depth, write }: { project?: string; format: ExportFormat; entities?: string[]; depth?: number; write?: boolean }) => {
+      const p = await cache.get(project);
+      const scope = { entities, depth };
+      const result = renderExport(p, format, scope);
+      const written = write ? await writeExports(p, files.exports(p.entry.path), [format], scope) : [];
+      return { ...result, ...(written.length ? { written } : {}), ...(await staleHint(p)) };
+    }),
+  );
+
+  server.registerTool(
+    "prd_trace",
+    {
+      description:
+        'Shortest connection between two things in the graph, e.g. "how is Walker connected to Payout?". Endpoints can be entities, attributes ("Walker.timeslot"), rules, or doc paths. Prefers domain edges over "both appear in the same PRD".',
+      inputSchema: {
+        from: z.string().min(1),
+        to: z.string().min(1),
+        project: projectParam,
+        max_hops: z.number().int().min(1).max(12).optional().describe("Default 6."),
+      },
+    },
+    guarded(async ({ from, to, project, max_hops }: { from: string; to: string; project?: string; max_hops?: number }) => {
+      const p = await cache.get(project);
+      return { ...tracePath(p, from, to, { maxHops: max_hops }), ...(await staleHint(p)) };
+    }),
+  );
+
+  server.registerTool(
+    "prd_detect_changes",
+    {
+      description:
+        "What changed in the PRDs since the last build, semantically: added, removed, or changed entities, fields, types, constraints, rules, and relationships per PRD, plus which other PRDs each change hits, with baseline severity and snippets. Run after re-extracting changed docs and before prd_build_graph.",
+      inputSchema: { project: projectParam },
+    },
+    guarded(async ({ project }: { project?: string }) => {
+      const p = await cache.get(project);
+      const report = await detectChanges(p);
+      const subjects = report.docs.flatMap((d) => d.changes.map((c) => c.subject.split(" ")[0] ?? c.subject));
+      const affected = await attachSnippets(p, report.affected, [...new Set(subjects)].slice(0, 10));
+      return { ...report, affected, severityGuide: SEVERITY_GUIDE };
+    }),
+  );
+
+  server.registerTool(
     "prd_index_status",
     {
       description: "Index status: whether built, doc/entity/relationship counts, last indexed time, docs still pending extraction, and whether PRDs changed on disk since the build.",
@@ -381,7 +465,7 @@ export function createMcpServer(options: McpOptions = {}): { server: McpServer; 
         docTypes,
         indexedAt: p.meta.indexedAt,
         ...(await staleHint(p)),
-        tools: ["prd_list_projects", "prd_query", "prd_context", "prd_impact", "prd_analyze", "prd_index_status", "prd_reindex", "prd_next_docs", "prd_submit_extractions", "prd_entity_candidates", "prd_build_graph"],
+        tools: ["prd_list_projects", "prd_query", "prd_context", "prd_impact", "prd_analyze", "prd_index_status", "prd_reindex", "prd_next_docs", "prd_submit_extractions", "prd_entity_candidates", "prd_build_graph", "prd_check", "prd_export", "prd_trace", "prd_detect_changes"],
         workflow: "Before editing or adding a PRD, run prd_impact on the entities it touches and review HIGH-severity connections.",
       });
     },

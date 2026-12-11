@@ -43,6 +43,20 @@ describe("context files", () => {
   });
 });
 
+describe("context block content", () => {
+  it("tells the agent when to refresh the index on its own", () => {
+    const b = contextBlock("my-prds");
+    expect(b).toContain('project: "my-prds"');
+    expect(b).toMatch(/After any PRD here is added, edited, moved, or deleted/);
+    for (const tool of ["prd_index_status", "prd_reindex", "prd_next_docs", "prd_submit_extractions", "prd_detect_changes", "prd_build_graph", "prd_impact", "prd_analyze", "prd_check"]) {
+      expect(b).toContain(tool);
+    }
+    expect(b).toContain("npx -y @kaishj91/docnexus-mcp");
+    // Committed to git and read on other machines: no absolute paths.
+    expect(b).not.toMatch(/\/Users\/|\/home\/|[A-Z]:\\/);
+  });
+});
+
 describe("setup / uninstall", () => {
   it("only configures detected editors, backs up, and is idempotent", async () => {
     mkdirSync(path.join(home, ".cursor"), { recursive: true });

@@ -11,6 +11,8 @@ export const files = {
   graph: (root: string) => path.join(projectDir(root), "graph.json"),
   meta: (root: string) => path.join(projectDir(root), "meta.json"),
   decisions: (root: string) => path.join(projectDir(root), "decisions.json"),
+  baseline: (root: string) => path.join(projectDir(root), "baseline.json"),
+  exports: (root: string) => path.join(projectDir(root), "exports"),
   lock: (root: string) => path.join(projectDir(root), "index.lock"),
   extractionCache: (root: string) => path.join(projectDir(root), "extraction-cache"),
 };
