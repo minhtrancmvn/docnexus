@@ -41,10 +41,44 @@ You said this is an MCP any agent can run, so the server makes **no LLM calls an
 - `src/llm.ts` (provider and retry code, unused; excluded in `tsconfig.json` so it doesn't compile). Remove the `exclude` line when you delete it.
 - `commander` is still used by the CLI. `marked`, `ignore`, `graphology`, `zod` and the MCP SDK are all in use.
 
+## Features borrowed from GitNexus (check, export, detect changes, trace)
+
+30. **`prd_check` reads two sources.** Graph-level checks (undefined entity, multiple definitions, unattached rule, undeclared attribute, orphan doc) use the built graph. Per-PRD checks (type conflict, required/optional conflict, constraint variance, unknown rule target) use the extractions that build used, because the graph merges types and constraints and loses which PRD said what. Broken links come from the current files. Levels: broken links are errors; conflicts and undefined entities are warnings; constraint variance, orphans, and unextracted PRDs are info.
+31. **Type synonyms are folded before comparing** (`int`/`integer`/`number`, `text`/`string`, `bool`/`boolean`, `timestamp`/`datetime`). `date` and `datetime` stay different on purpose. Missing or `unknown` types never conflict.
+32. **Constraint variance is info, not a warning.** "required" vs "required, unique" is usually fine, "30-minute blocks" vs "60-minute blocks" is not, and only the agent can tell. A required-vs-optional clash is reported as its own warning instead.
+33. **`docnexus check` exits 1 on any error-level finding** so it can gate CI. Warnings don't fail it.
+34. **Exports are deterministic and need no LLM.** Mermaid cardinality isn't extracted, so every relationship is drawn `}o--o{` with a comment saying so. Names that aren't valid Mermaid ids are sanitized and shown through an alias (`User_Profile["User Profile"]`, needs Mermaid 10.5+). I parsed and rendered generated diagrams, edge cases included, with Mermaid 11.17 in headless Chrome.
+35. **Generated markdown starts with `<!-- docnexus:generated -->` and the loader skips any file that does**, so a data dictionary saved inside the PRD folder is never indexed as a PRD. The MCP tool only writes under `.docnexus/exports/` (`write: true`); writing anywhere else is the CLI's `--out`, which the user runs.
+36. **`prd_detect_changes` compares against the last build, not git.** Each build now saves `.docnexus/baseline.json` (the extraction used for every PRD). The flow is: edit, `prd_reindex`, re-extract, `prd_detect_changes`, review, `prd_build_graph` (which moves the baseline). Older indexes without a baseline fall back to the extraction cache. A git `base_ref` mode (diff a branch against main) is not built; it would need the agent to extract the old versions too.
+37. **Change severity:** a removed field or entity that another PRD defines or uses is HIGH for that PRD. Type, constraint, and rule changes use the normal impact baseline. Added fields and rules don't traverse the graph; they notify PRDs that use the owning entity as LOW, or MEDIUM when the new field is required. Relationship changes are listed but not propagated.
+38. **Reworded rules are paired, not shown as remove + add,** when the texts are at least 50% similar by word overlap (a bonus if they apply to the same fields). A moved PRD with identical content is reported as `moved`, with no semantic changes.
+39. **`prd_trace` walks edges in both directions with weights:** domain edges cost 1, define/reference edges 1.5, PRD links 2. It prefers "Walker relates to Job" over "both appear in the same PRD" but still finds the shared-PRD path when nothing better exists. Default cap 6 hops.
+40. **Refactors to existing code** (GitNexus impact was run before each): `buildProject`'s merge logic moved into `resolveModel` so check and change detection apply decisions the same way (LOW risk); `loadFolder` skips generated files (CRITICAL by fan-out, since everything loads through it; covered by the full suite); `attachSnippets`' type constraint was widened, which isn't a behavior change (LOW); `resolveEntry` also matches symlinked paths (LOW), which fixed `docnexus check` failing on macOS temp folders (`/var` vs `/private/var`); `contextBlock` lists the new tools (HIGH by fan-out, text only).
+41. **Not done:** the version is still 0.1.2. Merging to main publishes only when the version changes, so bumping it is your call.
+
+## Agents keep the index current on their own
+
+42. **The `AGENTS.md` / `CLAUDE.md` block is written as triggers**, so after the first `docnexus init` you don't run anything by hand: on starting work, check status and index if needed (a fresh clone registers itself with `prd_reindex path=...`); before editing, run `prd_impact` / `prd_analyze`; after any PRD change, refresh, run `prd_detect_changes`, report HIGH, and rebuild. It also says to use `prd_check` before reviews and `prd_export` for dictionaries and ERDs.
+43. **The block has no absolute paths**, since these files are usually committed. It names the project and says the folder's own path also works as `project`. It names the npm package so a teammate without the server knows what to install.
+44. **Nested PRD folders:** if the PRD folder sits inside a git repo, `init` prints a note that some agents only read `AGENTS.md` at the repo root. Claude Code does load nested `CLAUDE.md` files. I did not make `init` write outside the folder you point it at.
+45. **Existing projects get the new text by re-running `docnexus init`**; the block between the `docnexus:start` / `docnexus:end` markers is replaced in place and the rest of the file is untouched.
+
+## Parked for later
+
+**Link PRD entities to code (GitNexus).** Parked until DocNexus itself has been tested on real PRDs. Planned shape, agent-driven like extraction, so DocNexus never reads GitNexus's database:
+- `prd_link_candidates`: entities and fields not yet linked to code. The agent searches GitNexus (`query`, `context`) for each.
+- `prd_link_code`: store the links the agent confirms (entity or field -> repo + symbol), kept across rebuilds.
+- `prd_impact` and `prd_detect_changes` include the linked symbols, so the agent can run GitNexus `impact` on them.
+- Optional reverse lookup: which PRDs a piece of code implements.
+
+Open question before building: how PRD folders pair with code repos. Three cases to support: PRDs inside the code repo (auto-detect), PRDs in a separate folder or repo (one-time setting), and one PRD folder covering several repos (map by the `web-app` / `mobile-app` platform folders).
+
+Other ideas from the GitNexus comparison, not scheduled: user flows as ordered steps (from GitNexus processes), feature-area clusters (from Leiden clusters), `prd_rename` with preview (from `rename`), and a git `base_ref` mode for `prd_detect_changes`.
+
 ## How to try it
 ```
 npm install && npm run build
 node dist/cli.js tree <prd-folder>        # which files would be indexed
 ```
 Point any MCP client at `node /abs/path/dist/cli.js` (stdio), or run `node dist/cli.js setup --dry-run` to see what it would write into your editor configs. Then ask the agent to index the folder; it follows the instructions the server sends at connect time.
-Tests: `npm test` (42 passing). Nothing is committed.
+Tests: `npm test` (66 passing).
