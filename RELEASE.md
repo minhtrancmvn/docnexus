@@ -1,5 +1,38 @@
 # Releases
 
+## 0.1.3 — 2026-12-11
+
+### Summary
+
+Add four tools borrowed from GitNexus (change detection, consistency checks, data dictionary and ER diagram export, and path tracing), and rewrite the `AGENTS.md` / `CLAUDE.md` block so agents keep the index current without being asked.
+
+### Changes
+
+- Add `prd_detect_changes`. After PRDs are edited and re-extracted, it lists what changed in each PRD (fields, types, constraints, rules, relationships; added, removed, moved docs) and which other PRDs each change hits, with a baseline severity and a snippet. A removed field another PRD uses is HIGH; a new required field is MEDIUM for PRDs that use the entity. Each build now saves `.docnexus/baseline.json` to compare against.
+- Add `prd_check` and `docnexus check [folder]`: entities referenced but never defined or defined in several PRDs, type and required/optional conflicts, differing constraints, rules that point at nothing, broken links, orphan and unextracted PRDs. The CLI exits 1 on error-level findings.
+- Add `prd_export` and `docnexus export [folder] --out <dir>`: a markdown data dictionary and a Mermaid ER diagram (`erd.mmd`, plus `erd.md` for previews), for all entities or a subset. Generated markdown starts with `<!-- docnexus:generated -->` and is never indexed as a PRD.
+- Add `prd_trace`: the shortest connection between two entities, fields, rules, or PRDs, preferring domain edges over "both appear in the same PRD".
+- Rewrite the managed block that `docnexus init` writes into `AGENTS.md` and `CLAUDE.md` as triggers: check status and index when starting work, run `prd_impact` before editing a PRD, and after any PRD change refresh the index, run `prd_detect_changes`, and rebuild. `init` notes when the PRD folder is nested inside a repo whose agents may only read the root `AGENTS.md`.
+- Find a registered project by a symlinked path (for example macOS `/var` and `/private/var`).
+
+### Compatibility
+
+- Existing MCP tools and their arguments are unchanged. The server instructions mention the new tools.
+- Indexes built by 0.1.2 have no `baseline.json`; `prd_detect_changes` falls back to the extraction cache until the next `prd_build_graph` writes one.
+- Re-run `docnexus init` in a PRD folder to get the new `AGENTS.md` / `CLAUDE.md` block. Only the text between the `docnexus:start` and `docnexus:end` markers is replaced.
+- Markdown whose first line is `<!-- docnexus:generated -->` is now skipped when scanning.
+
+### Verification
+
+- `npm run typecheck` — passed
+- `npm test` — 7 files, 66 tests passed (adds change detection, checks, export, trace, symlinked-path and context-block tests)
+- `npm audit --omit=dev --audit-level=moderate` — 0 vulnerabilities
+- `npm run check:package` — passed: `@kaishj91/docnexus-mcp@0.1.3`, 49 files
+- `actionlint` on both workflows — passed; `npm publish --dry-run` — tag `latest`, public access
+- Mermaid 11.17 in headless Chrome parses and renders generated ER diagrams, including names with spaces, apostrophes, leading digits, and quoted labels
+- Upgrade check — a project built with 0.1.2 runs `prd_detect_changes` (falls back to the extraction cache) and `prd_check` with this build; `docnexus init` replaces the old block
+- `npx -y` on the packed tarball — `init` registers the test fixtures and writes the new block; `--help` lists `init`, `check`, `export`, `tree`, `mcp`, `ui`
+
 ## 0.1.2 — 2026-12-07
 
 ### Summary
