@@ -112,7 +112,7 @@ program
 program
   .command("tree")
   .description("List the markdown files that would be indexed (honors .gitignore and .docnexusignore)")
-  .argument("<path>", "folder of PRDs")
+  .argument("[path]", "folder of PRDs", ".")
   .action(async (folder: string) => {
     const { docs, ignoredCount } = await loadFolder(folder);
     console.log(renderTree(docs.map((d) => d.path)));
