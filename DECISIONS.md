@@ -63,6 +63,16 @@ You said this is an MCP any agent can run, so the server makes **no LLM calls an
 44. **Nested PRD folders:** if the PRD folder sits inside a git repo, `init` prints a note that some agents only read `AGENTS.md` at the repo root. Claude Code does load nested `CLAUDE.md` files. I did not make `init` write outside the folder you point it at.
 45. **Existing projects get the new text by re-running `docnexus init`**; the block between the `docnexus:start` / `docnexus:end` markers is replaced in place and the rest of the file is untouched.
 
+## Browser UI redesign and `tree` fix
+
+46. **`docnexus tree` now defaults to the current folder**, like `init`, `check` and `export`. It required a path before, so `docnexus tree` alone failed with "missing required argument 'path'".
+47. **The UI follows your own style guide** (`minhtran.id.vn/docs/04-style-guide.md`), not the taste-skill's house rules. Your saved notes say skill rules alone gave you plain pages, and the skill is written for marketing sites (hero photographs, one section per screen, a finish gate), not a local tool. From the skill I kept what applies to an app: tokens, a sharp radius for developer tools, real UI instead of mock-ups, quiet hover motion (cards lift 2px, buttons press), and one live detail. Look: black ground, mono labels with orange section numbers, orange only as a signal, dot-matrix numerals, a blueprint grid with corner ticks on the graph, a cursor spotlight on cards, snappy 220 ms transitions.
+48. **No web fonts.** The page makes no external requests (a test enforces it), so Geist and Geist Mono are named first in the font stack but fall back to system UI and monospace fonts unless you have them installed. The dot-matrix numerals are drawn as SVG dots instead of using the Doto font.
+49. **One accent, so severity uses fill instead of hue:** HIGH is a solid orange chip, MEDIUM an orange outline, LOW a grey outline. Graph node types are told apart by shape (filled circle = entity, small dot = attribute, diamond = rule, square = document), which also works without colour vision.
+50. **Index status is the one live detail:** a grey dot when up to date, a pulsing orange dot and "Stale: N docs changed" when PRDs changed since the build.
+51. **Checked in real headless Chrome, driving the page over the DevTools protocol:** load, Analyze, node click, card click (selects the node and highlights the card), filter toggles, zoom, `Esc`, the empty-draft error, no horizontal overflow at 390 and 1024 px, reduced-motion layout, and zero console errors. This also covers the Analyze path that earlier releases never exercised in a browser. Not tested: Firefox and Safari, touch gestures on a real phone, and very large graphs (the overview shows at most 300 nodes).
+52. **Draft text is never stored in the browser** (no localStorage), since PRDs can be sensitive.
+
 ## Parked for later
 
 **Link PRD entities to code (GitNexus).** Parked until DocNexus itself has been tested on real PRDs. Planned shape, agent-driven like extraction, so DocNexus never reads GitNexus's database:

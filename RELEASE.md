@@ -1,5 +1,35 @@
 # Releases
 
+## 0.1.4 — 2026-12-11
+
+### Summary
+
+Fix `docnexus tree` failing without a path, and redesign the optional browser UI.
+
+### Changes
+
+- `docnexus tree` takes an optional folder and defaults to the current directory, like `init`, `check` and `export`. Before, running it with no argument failed with "missing required argument 'path'".
+- Redesign `docnexus ui`: a black ground with mono spec-sheet labels, orange used only as a signal, dot-matrix numerals for the doc, entity and edge counts, and an index status light that pulses orange when PRDs changed since the build.
+- Results show a summary card, a severity chip per PRD (HIGH solid orange, MEDIUM orange outline, LOW grey), the connection path as a chain of typed nodes, and a Copy button for each PRD path.
+- The graph has a blueprint grid, node types told apart by shape, labels that keep their size when zoomed out, zoom and fit controls, type filters, a node detail panel, and orange edges for the selected node. Clicking a node selects its result card, and clicking a card selects its node. `Esc` clears the selection and `Ctrl/Cmd+Enter` runs Analyze.
+- The page is still fully self-contained: no web fonts, CDN files or images, and an inline favicon so the browser no longer requests `/favicon.ico`. A test enforces this.
+- Layout works from 390 px wide up, respects `prefers-reduced-motion`, and shows an empty state that explains what Analyze does.
+
+### Compatibility
+
+- No change to MCP tools, their arguments, the CLI commands other than `tree`, or the files written under `.docnexus/`.
+- The UI uses Geist and Geist Mono if they are installed, and otherwise falls back to system UI and monospace fonts.
+
+### Verification
+
+- `npm run typecheck` — passed
+- `npm test` — 7 files, 68 tests passed (adds page self-containment, script compilation and `esc()` tests)
+- `npm audit --omit=dev --audit-level=moderate` — 0 vulnerabilities
+- `npm run check:package` — passed: `@kaishj91/docnexus-mcp@0.1.4`
+- `actionlint` on both workflows — passed; `npm publish --dry-run` — tag `latest`, public access
+- Headless Chrome driven over the DevTools protocol against a nine-doc demo project: load, Analyze, node and card clicks, type filters, zoom, `Esc`, the empty-draft error, no horizontal overflow at 390 and 1024 px, reduced-motion layout, and zero console errors
+- `npx -y` on the packed tarball — `docnexus-mcp tree` with no argument lists the files; `ui` serves the new page
+
 ## 0.1.3 — 2026-12-11
 
 ### Summary
