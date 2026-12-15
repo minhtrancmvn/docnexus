@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history and tags, so the release preview can see what changed since the last release.
+          fetch-depth: 0
       # package.json declares "engines": { "node": ">=22.12" }.
       - uses: actions/setup-node@v7
         with:
@@ -31,3 +34,8 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run check:package
+      # What merging this branch into main would release. Informational: it never fails CI.
+      - name: Release preview
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        run: node scripts/release.mjs plan --summary "$GITHUB_STEP_SUMMARY"
