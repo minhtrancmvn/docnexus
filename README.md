@@ -87,7 +87,7 @@ Run `npx -y @kaishj91/docnexus-mcp` (stdio), or `node dist/cli.js` from a source
 
 Resources: `docnexus://projects`, `docnexus://project/{name}/context`, `.../entities`, `.../graph`.
 
-Optional extras: `docnexus init [folder]` (registers a PRD folder and writes a DocNexus block into its `AGENTS.md` and `CLAUDE.md` that tells agents when to act on their own: index the folder if it isn't built, run `prd_impact` before editing a PRD, and refresh the index and run `prd_detect_changes` after any PRD changes. Re-running it updates the block in place; `--skip-context-files` leaves those files alone), `docnexus ui` (browser graph view and draft analysis on localhost), `docnexus setup` (writes the MCP entry into detected editor configs; `--dry-run` first), `docnexus tree <folder>`, `docnexus check [folder]` (the `prd_check` findings; exits 1 on errors, so it works in CI), `docnexus export [folder] --out <dir>` (writes `data-dictionary.md`, `erd.mmd` and `erd.md`; generated files are marked so they are never indexed as PRDs). Without a global install, run them as `npx -y @kaishj91/docnexus-mcp <command>`.
+Optional extras: `docnexus init [folder]` (registers a PRD folder and writes a DocNexus block into its `AGENTS.md` and `CLAUDE.md` that tells agents when to act on their own: index the folder if it isn't built, run `prd_impact` before editing a PRD, and refresh the index and run `prd_detect_changes` after any PRD changes. Re-running it updates the block in place; `--skip-context-files` leaves those files alone), `docnexus ui` (browser graph view and draft analysis on localhost), `docnexus setup` (writes the MCP entry into detected editor configs; `--dry-run` first), `docnexus --version` (just the version, instant and offline), `docnexus version` (also checks npm for a newer release and prints how to update; `--offline` skips the check, `--json` for scripts), `docnexus update` (updates a global install with `npm install -g @kaishj91/docnexus-mcp@latest` after asking; `--yes` skips the question, `--dry-run` only shows the command; any other kind of install gets instructions instead), `docnexus tree [folder]`, `docnexus check [folder]` (the `prd_check` findings; exits 1 on errors, so it works in CI), `docnexus export [folder] --out <dir>` (writes `data-dictionary.md`, `erd.mmd` and `erd.md`; generated files are marked so they are never indexed as PRDs). Without a global install, run them as `npx -y @kaishj91/docnexus-mcp <command>`.
 
 ## Tech stack
 
@@ -105,7 +105,7 @@ Optional extras: `docnexus init [folder]` (registers a PRD folder and writes a D
 
 ## Status
 
-Implemented and tested with a scripted agent (66 tests). Not yet tried with a real agent against a real PRD folder. See [DECISIONS.md](DECISIONS.md) for what was decided and what is left. The original design is in [build-specs.md](build-specs.md); where it mentions server-side LLM calls, a review gate, or an indexing CLI, the agent-driven design above replaces it.
+Implemented and tested with a scripted agent (88 tests). Not yet tried with a real agent against a real PRD folder. See [DECISIONS.md](DECISIONS.md) for what was decided and what is left. The original design is in [build-specs.md](build-specs.md); where it mentions server-side LLM calls, a review gate, or an indexing CLI, the agent-driven design above replaces it.
 
 To run from source:
 
