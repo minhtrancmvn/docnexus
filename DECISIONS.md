@@ -73,6 +73,19 @@ You said this is an MCP any agent can run, so the server makes **no LLM calls an
 51. **Checked in real headless Chrome, driving the page over the DevTools protocol:** load, Analyze, node click, card click (selects the node and highlights the card), filter toggles, zoom, `Esc`, the empty-draft error, no horizontal overflow at 390 and 1024 px, reduced-motion layout, and zero console errors. This also covers the Analyze path that earlier releases never exercised in a browser. Not tested: Firefox and Safari, touch gestures on a real phone, and very large graphs (the overview shows at most 300 nodes).
 52. **Draft text is never stored in the browser** (no localStorage), since PRDs can be sensitive.
 
+## Version command
+
+53. **`docnexus --version` / `-V` and `docnexus version`.** `--version` is the convention almost every CLI follows, so it prints only the number and works offline. `version` is the friendlier form some tools add (`git version`, `docker version`): it also prints the Node version and asks the npm registry for the latest release. Before this, `docnexus version` fell through to the default `mcp` command, which takes no arguments, and failed with "too many arguments for 'mcp'".
+54. **The npm check is opt-out and fail-quiet.** It only runs when you type `docnexus version` (never on startup, never inside the MCP server), has a 4 second timeout, and prints "could not reach the registry" instead of failing. `--offline` skips it. It does not auto-update anything: it prints the commands (`npm i -g @kaishj91/docnexus-mcp@latest`, and `@latest` in the MCP config's npx args).
+55. **Lowercase `-v` is not an alias.** Commander allows one short flag per option, and `-V` is its convention. `docnexus -v` reports an unknown option.
+
+## Update command
+
+56. **`docnexus update` runs exactly one command, and only for a global install:** `npm install -g @kaishj91/docnexus-mcp@latest`. It works out how the running copy was installed (global, npx cache, a project's node_modules, a source checkout, or unknown) from the real path of the package and `npm root -g`. Anything other than global gets instructions instead, because running npm elsewhere would not change what the user is running. A linked global install (`npm link`) counts as a source checkout.
+57. **It asks before changing anything.** It shows the command and prompts `[y/N]` in a terminal; without a terminal it refuses unless `--yes` is given; `--dry-run` never runs it. It never uses sudo. A failed install returns npm's exit code with a hint about EACCES.
+58. **Config hints are read-only.** `update` also looks at the docnexus entry in the Kiro, Claude Code, Cursor and VS Code MCP configs and, if it launches the package through npx without `@latest` (or pinned to a version), prints what to change. It never edits a config.
+59. **What I verified about `npx` and `@latest`:** the docnexus entry in your Kiro config runs `npx -y @kaishj91/docnexus-mcp mcp` with no tag. In a throwaway HOME on this machine, with a global 0.1.4 installed, that command ran the global copy and created no npx cache entry, so such an entry follows whichever copy is installed globally. I did not verify what an unpinned entry does when only an old npx-cached copy exists, nor `@latest` against an older copy; for tags, npm documents that it looks the tag up in the registry when it starts, which is why `@latest` is the safer spelling. Registry metadata is cached for a few minutes, so a release can take that long to show up. I also first ran my experiment with an overridden npm cache, which npx ignores (its cache is `~/.npm/_npx`), and a command that would have deleted `$HOME` was blocked before it ran; the experiment was redone with a unique temp folder.
+
 ## Parked for later
 
 **Link PRD entities to code (GitNexus).** Parked until DocNexus itself has been tested on real PRDs. Planned shape, agent-driven like extraction, so DocNexus never reads GitNexus's database:
