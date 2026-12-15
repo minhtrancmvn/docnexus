@@ -11,9 +11,25 @@ import { runUi } from "./ui/server.js";
 import { runMcpStdio } from "./mcp.js";
 import { loadFolder, renderTree } from "./loader.js";
 import { EDITORS, hookResponse, setup, uninstall, type EditorId } from "./setup.js";
+import { PACKAGE } from "./pkg.js";
+import { runUpdate } from "./update.js";
+import { renderVersionReport, versionReport } from "./version.js";
 
 const program = new Command();
-program.name("docnexus").description("MCP server: entity-relationship knowledge graph over a folder of markdown PRDs");
+program
+  .name("docnexus")
+  .description("MCP server: entity-relationship knowledge graph over a folder of markdown PRDs")
+  .version(PACKAGE.version, "-V, --version", "print the installed version and exit");
+
+program
+  .command("version")
+  .description("Show the installed version and whether a newer one is on npm")
+  .option("--offline", "skip the npm check")
+  .option("--json", "print as JSON")
+  .action(async (o: { offline?: boolean; json?: boolean }) => {
+    const report = await versionReport({ offline: o.offline });
+    console.log(o.json ? JSON.stringify(report, null, 2) : renderVersionReport(report));
+  });
 
 program
   .command("init")
@@ -107,6 +123,15 @@ program
       depth,
     });
     for (const f of written) console.log(`wrote ${f}`);
+  });
+
+program
+  .command("update")
+  .description("Update docnexus to the latest release (runs npm install -g for a global install; otherwise explains how)")
+  .option("-y, --yes", "run the update without asking")
+  .option("--dry-run", "show what would run, change nothing")
+  .action(async (o: { yes?: boolean; dryRun?: boolean }) => {
+    process.exitCode = await runUpdate({ yes: o.yes, dryRun: o.dryRun });
   });
 
 program
