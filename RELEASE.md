@@ -1,5 +1,35 @@
 # Releases
 
+## 0.1.5 — 2026-12-16
+
+### Summary
+
+Add `docnexus --version`, `docnexus version` and `docnexus update`, so you can see which version you run and update it from the command line.
+
+### Changes
+
+- Add `docnexus --version` (also `-V`): prints the installed version, instantly and offline. Before, `docnexus version` fell through to the default `mcp` command and failed with "too many arguments for 'mcp'".
+- Add `docnexus version`: prints the version and the Node version, then asks npm for the latest release and says whether an update is available. It has a 4 second timeout and reports an unreachable registry instead of failing. `--offline` skips the check and `--json` prints JSON. It runs only when typed, never at startup or inside the MCP server.
+- Add `docnexus update`: for a global install it runs `npm install -g @kaishj91/docnexus-mcp@latest` after a y/N prompt (`--yes` skips the prompt, `--dry-run` only shows the command, and without a terminal it refuses unless `--yes` is given). An npx cache, a project's `node_modules`, a source checkout (including an `npm link`) and an unknown install get instructions instead, because running npm there would not change what is running. It never uses `sudo`, returns npm's exit code on failure, and tells you to restart the MCP server and any running `docnexus ui` afterwards.
+- `docnexus update` prints a read-only heads-up when the docnexus entry in a Kiro, Claude Code, Cursor or VS Code MCP config runs the package through `npx` without `@latest`, or pins a version. It never edits a config.
+
+### Compatibility
+
+- No change to MCP tools, their arguments, the other CLI commands, or the files under `.docnexus/`.
+- Lowercase `-v` is not an alias for `--version`.
+- Existing installs do not have these commands. Update once by hand: `npm install -g @kaishj91/docnexus-mcp@latest`. From then on, `docnexus update` does it.
+- An MCP config that runs `npx -y @kaishj91/docnexus-mcp mcp` follows whichever copy npx finds (a global install if there is one). Use `@kaishj91/docnexus-mcp@latest` in the args to have npx look up the latest release each time the server starts.
+
+### Verification
+
+- `npm run typecheck` — passed
+- `npm test` — 9 files, 88 tests passed (adds version comparison, registry lookup, install classification, config hints, and every update path)
+- `npm audit --omit=dev --audit-level=moderate` — 0 vulnerabilities
+- `npm run check:package` — passed: `@kaishj91/docnexus-mcp@0.1.5`
+- `actionlint` on both workflows — passed; `npm publish --dry-run` — tag `latest`, public access
+- A fake 0.0.9 global install in a temporary npm prefix: `docnexus update --dry-run` showed the command, running without a terminal or `--yes` refused, and `docnexus update --yes` installed the published latest and reported it
+- `npx -y` on the packed tarball — `--version`, `version --offline` and `update --dry-run` run
+
 ## 0.1.4 — 2026-12-11
 
 ### Summary
