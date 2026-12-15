@@ -15,24 +15,84 @@ concurrency:
   group: release-npm
   cancel-in-progress: false
 
+# Every push to main is checked, and published when it changes the npm package.
+#
+#   verify   CI: typecheck, tests, audit, package check.
+#   plan     Picks the version (scripts/release.mjs). A hand-bumped package.json
+#            is published as written. Otherwise, if src/, README.md, package.json,
+#            tsconfig.json or LICENSE changed since the last release tag, the patch
+#            version goes up (breaking changes bump the minor before 1.0) and the
+#            bot commits that to main. Docs, tests and CI changes publish nothing.
+#   publish  npm publish with trusted publishing (OIDC); no npm token secret.
+#   tag      Pushes vX.Y.Z and creates the GitHub Release with the same notes.
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  plan:
+    name: Plan release
     needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the version commit to main
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      name: ${{ steps.plan.outputs.name }}
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history and tags, to find what changed since the last release.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Decide the version
+        id: plan
+        run: node scripts/release.mjs plan --out "$RUNNER_TEMP/plan.json" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Commit the version
+        id: commit
+        env:
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+          MODE: ${{ steps.plan.outputs.mode }}
+          NAME: ${{ steps.plan.outputs.name }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "${PUBLISH}" = "true" ] && [ "${MODE}" = "auto" ]; then
+            node scripts/release.mjs apply --plan "$RUNNER_TEMP/plan.json"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json RELEASE.md
+            git commit -m "chore(release): ${NAME} ${VERSION} [skip ci]"
+            # Fails, and publishes nothing, if main moved while this ran. The newer push
+            # has its own run, which releases everything since the last tag.
+            git push origin HEAD:main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish ${{ needs.plan.outputs.name }}@${{ needs.plan.outputs.version }}
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write # npm trusted publishing (OIDC); no npm token secret
     outputs:
-      name: ${{ steps.package.outputs.name }}
-      version: ${{ steps.package.outputs.version }}
       published: ${{ steps.publish.outcome == 'success' }}
+    env:
+      NAME: ${{ needs.plan.outputs.name }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
+          # The version commit when the plan made one, otherwise the pushed commit.
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       # Trusted publishing needs Node 22.14+ and npm 11.5.1+; Node 22 bundles npm 10.
       - uses: actions/setup-node@v7
@@ -43,14 +103,15 @@ jobs:
       - name: Check npm for this version
         id: package
         run: |
-          name="$(node -p 'require("./package.json").name')"
-          version="$(node -p 'require("./package.json").version')"
-          echo "name=${name}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "node $(node --version), npm $(npm --version)"
-          if [ "$(npm view "${name}@${version}" version 2>/dev/null)" = "${version}" ]; then
+          found="$(node -p 'require("./package.json").version')"
+          if [ "${found}" != "${VERSION}" ]; then
+            echo "::error title=Version mismatch::package.json says ${found}, the plan says ${VERSION}."
+            exit 1
+          fi
+          if [ "$(npm view "${NAME}@${VERSION}" version 2>/dev/null)" = "${VERSION}" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Publish skipped::${name}@${version} is already on npm. Bump the version in package.json to release."
+            echo "::notice title=Publish skipped::${NAME}@${VERSION} is already on npm."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
@@ -59,25 +120,36 @@ jobs:
       - name: Install dependencies
         if: steps.package.outputs.exists == 'false'
         run: npm ci --ignore-scripts
+      # Checks the tarball for exactly this version, now that the version commit is in.
+      - name: Check the package
+        if: steps.package.outputs.exists == 'false'
+        run: npm run check:package
       # prepack builds dist/ before the tarball is created.
       - name: Publish to npm
         id: publish
         if: steps.package.outputs.exists == 'false'
         run: npm publish
+      - name: Summary
+        if: steps.publish.outcome == 'success'
+        run: echo "### Published ${NAME}@${VERSION}" >> "$GITHUB_STEP_SUMMARY"
 
   tag:
-    needs: publish
+    name: Tag v${{ needs.plan.outputs.version }}
+    needs: [plan, publish]
     if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
+    env:
+      NAME: ${{ needs.plan.outputs.name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
       - name: Push release tag
-        env:
-          NAME: ${{ needs.publish.outputs.name }}
-          VERSION: ${{ needs.publish.outputs.version }}
         run: |
           tag="v${VERSION}"
           if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
@@ -88,3 +160,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "${tag}" -m "${NAME} ${VERSION}"
           git push origin "refs/tags/${tag}"
+      # The GitHub Release is named after the version and carries its RELEASE.md section.
+      - name: Create the GitHub Release
+        run: |
+          tag="v${VERSION}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "::notice title=Release exists::${tag} already has a GitHub Release; leaving it unchanged."
+            exit 0
+          fi
+          node scripts/release.mjs notes --version "${VERSION}" > "$RUNNER_TEMP/notes.md"
+          gh release create "${tag}" --verify-tag --latest --title "${tag}" --notes-file "$RUNNER_TEMP/notes.md"
