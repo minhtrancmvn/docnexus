@@ -219,6 +219,54 @@ export function mermaidErd(project: Project, scope: ExportScope = {}): string {
   return lines.join("\n") + "\n";
 }
 
+// ---- Interactive ERD data (browser UI) --------------------------------------------
+
+export interface ErdEntity {
+  id: string;
+  name: string;
+  aliases: string[];
+  attributes: { name: string; type: string; constraints: string[] }[];
+  rules: string[];
+  definedIn: string[];
+  referencedIn: string[];
+}
+
+export interface ErdData {
+  entities: ErdEntity[];
+  /** One entry per RELATES_TO edge between in-scope entities. Cardinality is not extracted from PRDs. */
+  relations: { source: string; target: string; label: string }[];
+  unknown: string[];
+}
+
+/** Structured form of the ER diagram for the UI to render. Same scoping rules as the Mermaid export. */
+export function erdData(project: Project, scope: ExportScope = {}): ErdData {
+  const g = project.graph;
+  const { ids, unknown } = scopeEntities(project, scope);
+  const inScope = new Set(ids);
+  const entities = ids.map((id): ErdEntity => {
+    const { node, attributes } = entityInfo(project, id);
+    const rules = new Set<string>();
+    for (const r of rulesOn(project, id)) rules.add(r.description ?? r.name);
+    for (const a of attributes) for (const r of rulesOn(project, a.id)) rules.add(`${shortAttr(node, a)}: ${r.description ?? r.name}`);
+    return {
+      id,
+      name: node.name,
+      aliases: node.aliases ?? [],
+      attributes: attributes.map((a) => ({ name: shortAttr(node, a), type: a.dataType ?? "unknown", constraints: a.constraints ?? [] })),
+      rules: [...rules].sort(),
+      definedIn: docsFor(project, id, "DEFINES").map((d) => d.path),
+      referencedIn: docsFor(project, id, "REFERENCES").map((d) => d.path),
+    };
+  });
+  const relations: ErdData["relations"] = [];
+  g.forEachEdge((_k, a, s, t) => {
+    if (a.type !== "RELATES_TO" || !inScope.has(s) || !inScope.has(t)) return;
+    relations.push({ source: s, target: t, label: (a.description ?? "relates to").split("; ")[0] || "relates to" });
+  });
+  relations.sort((x, y) => x.source.localeCompare(y.source) || x.target.localeCompare(y.target) || x.label.localeCompare(y.label));
+  return { entities, relations, unknown };
+}
+
 // ---- Writing ------------------------------------------------------------------
 
 export type ExportFormat = "dictionary" | "erd";

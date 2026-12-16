@@ -51,6 +51,37 @@ describe("ui server", () => {
     expect(JSON.parse(res.body).severity).toBe("HIGH");
   });
 
+  it("serves ERD data, a scoped Mermaid download and the vendored graph scripts", async () => {
+    const res = await request("GET", "/api/erd");
+    expect(res.status).toBe(200);
+    const erd = JSON.parse(res.body);
+    const walker = erd.entities.find((e: { name: string }) => e.name === "Walker");
+    expect(walker.attributes.length).toBeGreaterThan(0);
+    expect(walker.attributes[0]).toEqual(expect.objectContaining({ name: expect.any(String), type: expect.any(String) }));
+    expect(walker.definedIn.length).toBeGreaterThan(0);
+    const ids = new Set(erd.entities.map((e: { id: string }) => e.id));
+    for (const r of erd.relations) {
+      expect(ids.has(r.source)).toBe(true);
+      expect(ids.has(r.target)).toBe(true);
+    }
+
+    const all = await request("GET", "/api/erd.mmd");
+    expect(all.status).toBe(200);
+    expect(all.body.startsWith("erDiagram")).toBe(true);
+    const scoped = await request("GET", "/api/erd.mmd?entity=Walker&depth=0");
+    expect(scoped.body).toContain("Walker");
+    expect(scoped.body.length).toBeLessThanOrEqual(all.body.length);
+
+    const cy = await request("GET", "/vendor/cytoscape.js");
+    expect(cy.status).toBe(200);
+    expect(cy.body).toContain("cytoscape");
+    const dagre = await request("GET", "/vendor/cytoscape-dagre.js");
+    expect(dagre.status).toBe(200);
+    expect(dagre.body).toContain("dagre");
+    expect((await request("GET", "/vendor/../package.json")).status).toBe(404);
+    expect((await request("GET", "/vendor/other.js")).status).toBe(404);
+  });
+
   it("rejects foreign Host headers, non-JSON posts and empty drafts", async () => {
     expect((await request("GET", "/api/projects", { headers: { host: "evil.example" } })).status).toBe(403);
     expect((await request("POST", "/api/analyze", { headers: { "content-type": "text/plain" }, body: "x" })).status).toBe(415);
@@ -67,6 +98,9 @@ describe("ui server", () => {
     const script = PAGE.match(/<script>([\s\S]*)<\/script>/)![1]!;
     expect(() => new vm.Script(script)).not.toThrow();
     for (const id of ["project", "draft", "go", "results", "graph", "legend", "detail", "led"]) expect(PAGE).toContain(`id="${id}"`);
+    for (const id of ["tab-erd", "erd-view", "cy", "erd-q", "erd-list", "erd-detail", "erd-fields"]) expect(PAGE).toContain(`id="${id}"`);
+    // Graph libraries load lazily from our own server, never from another origin.
+    expect([...PAGE.matchAll(/loadScript\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["/vendor/cytoscape.js", "/vendor/cytoscape-dagre.js"]);
     expect(PAGE).toContain("prefers-reduced-motion");
     expect(PAGE).toContain("Escape");
   });

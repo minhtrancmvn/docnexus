@@ -1,10 +1,37 @@
+import { promises as fs } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { analyzeDraft } from "./../analyze.js";
 import { ProjectCache, ProjectError, checkStaleness } from "./../engine.js";
+import { erdData, renderExport } from "./../export.js";
 import { readRegistry } from "./../store.js";
 import { PAGE } from "./page.js";
 
 const MAX_BODY = 2_000_000;
+
+/**
+ * Browser scripts for the ERD view, served from our own dependencies so the UI stays offline.
+ * A fixed allowlist: the request path never reaches the filesystem.
+ */
+const require = createRequire(import.meta.url);
+const VENDOR: Record<string, { pkg: string; file: string }> = {
+  "/vendor/cytoscape.js": { pkg: "cytoscape", file: "cytoscape.min.js" },
+  "/vendor/cytoscape-dagre.js": { pkg: "cytoscape-dagre", file: "cytoscape-dagre.min.js" },
+};
+const vendorCache = new Map<string, string>();
+
+async function vendorScript(route: string): Promise<string | undefined> {
+  const entry = VENDOR[route];
+  if (!entry) return undefined;
+  let text = vendorCache.get(route);
+  if (text === undefined) {
+    // Package `exports` hide the dist files, but the main entry sits in the same dist folder.
+    text = await fs.readFile(path.join(path.dirname(require.resolve(entry.pkg)), entry.file), "utf8");
+    vendorCache.set(route, text);
+  }
+  return text;
+}
 
 function send(res: http.ServerResponse, status: number, body: unknown, type = "application/json"): void {
   res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -55,6 +82,22 @@ export function createUiServer(): { server: http.Server; close: () => void } {
           nodes: project.graph.mapNodes((_id, a) => a),
           edges: project.graph.mapEdges((_k, a, source, target) => ({ source, target, ...a })),
         });
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/erd") {
+        const project = await cache.get(url.searchParams.get("project") ?? undefined);
+        return send(res, 200, erdData(project));
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/erd.mmd") {
+        const project = await cache.get(url.searchParams.get("project") ?? undefined);
+        const entities = url.searchParams.getAll("entity");
+        const depth = Math.min(10, Math.max(0, Number(url.searchParams.get("depth")) || 0));
+        return send(res, 200, renderExport(project, "erd", { entities: entities.length ? entities : undefined, depth }).content, "text/plain; charset=utf-8");
+      }
+
+      if (req.method === "GET" && url.pathname in VENDOR) {
+        return send(res, 200, (await vendorScript(url.pathname)) ?? "", "text/javascript; charset=utf-8");
       }
 
       if (req.method === "POST" && url.pathname === "/api/analyze") {

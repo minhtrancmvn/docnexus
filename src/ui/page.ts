@@ -180,6 +180,52 @@ section.group > header .mono { margin-left:auto; }
 .detail .spec { margin-top:8px; }
 .fig .mono { text-align:right; white-space:nowrap; }
 
+/* ---------- ERD view ---------- */
+main[hidden] { display:none; }
+.tabs { display:flex; border:1px solid var(--line-2); border-radius:var(--r-m); overflow:hidden; }
+.tabs button { height:32px; padding:0 14px; background:var(--card); border:0; font:12px var(--mono); letter-spacing:.04em; text-transform:uppercase; color:var(--text-3); transition:background-color var(--snap) var(--ease), color var(--snap) var(--ease); }
+.tabs button + button { border-left:1px solid var(--line-2); }
+.tabs button:hover { color:var(--text); }
+.tabs button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(300px,.95fr); }
+#cy { position:absolute; inset:0; }
+.erd-tools { flex:none; padding:12px 20px; border-bottom:1px solid var(--line); }
+.erd-tools input { height:36px; }
+.erd-list { list-style:none; margin:0; padding:0; }
+.erd-list li + li { border-top:1px solid var(--line); }
+.erd-item { all:unset; box-sizing:border-box; display:flex; width:100%; align-items:baseline; gap:10px; padding:9px 4px; cursor:pointer; color:var(--text); }
+.erd-item:hover { background:rgba(255,255,255,.03); }
+.erd-item:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.erd-item .n { flex:1; min-width:0; overflow-wrap:anywhere; }
+.erd-item .mono { flex:none; font-size:11px; }
+.erd-item.on { color:var(--accent-text); background:var(--accent-tint); }
+.erd-item.off .n { color:var(--dim); }
+.erd-bar { position:absolute; top:24px; left:24px; right:70px; display:flex; flex-wrap:wrap; gap:6px; pointer-events:none; }
+.erd-bar > * { pointer-events:auto; }
+.erd-bar a.tog { text-decoration:none; }
+.seg { display:inline-flex; align-items:center; gap:0; height:26px; border:1px solid var(--line-2); border-radius:var(--r-s); background:rgba(10,10,10,.8); backdrop-filter:blur(8px); overflow:hidden; }
+.seg span { padding:0 8px; font:11px var(--mono); letter-spacing:.04em; text-transform:uppercase; color:var(--dim); }
+.seg button { height:100%; min-width:26px; padding:0 8px; background:none; border:0; border-left:1px solid var(--line-2); font:11px var(--mono); color:var(--text-2); }
+.seg button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+.seg[hidden], .tog[hidden] { display:none; }
+.erd-bar .tog[aria-pressed=false] { opacity:1; color:var(--dim); }
+.erd-bar .tog[aria-pressed=true] { border-color:var(--accent-edge); color:var(--accent-text); background:var(--accent-tint); }
+.erd-detail h5 { margin:2px 0 0; font-size:18px; font-weight:500; letter-spacing:-.015em; overflow-wrap:anywhere; }
+.erd-detail .acts { margin-top:12px; display:flex; gap:6px; flex-wrap:wrap; }
+.erd-detail h6 { margin:22px 0 8px; padding-bottom:6px; border-bottom:1px solid var(--line); font:500 12px var(--mono); letter-spacing:.04em; text-transform:uppercase; color:var(--text); }
+.erd-detail h6 span { color:var(--dim); margin-left:6px; }
+.ftab { width:100%; border-collapse:collapse; font:12px var(--mono); }
+.ftab td { padding:5px 8px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+.ftab td:first-child { color:var(--text); }
+.ftab td.ty { color:var(--accent-text); white-space:nowrap; }
+.ftab td.cs { color:var(--dim); }
+.plist { list-style:none; margin:0; padding:0; font:12px var(--mono); color:var(--text-2); }
+.plist li { padding:3px 0; overflow-wrap:anywhere; }
+.plist button { all:unset; cursor:pointer; color:var(--text); border-bottom:1px solid var(--line-3); }
+.plist button:hover { color:var(--accent-text); border-color:var(--accent); }
+.plist button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.plist .ed { margin:0 6px; }
+
 /* ---------- responsive ---------- */
 @media (max-width:1180px) {
   body { overflow:auto; height:auto; }
@@ -207,6 +253,7 @@ section.group > header .mono { margin-left:auto; }
     <span>DocNexus</span><span class="tag mono">PRD graph</span>
   </div>
   <label class="proj"><span class="sr">Project</span><select id="project" title="Project"></select></label>
+  <nav class="tabs" aria-label="View"><button type="button" id="tab-analyze" aria-pressed="true">Analyze</button><button type="button" id="tab-erd" aria-pressed="false">ERD</button></nav>
   <div class="stats" id="stats" aria-live="polite">
     <div class="stat"><span class="mono">Docs</span><span id="s-docs"></span></div>
     <div class="stat"><span class="mono">Entities</span><span id="s-entities"></span></div>
@@ -214,7 +261,7 @@ section.group > header .mono { margin-left:auto; }
     <div class="led" id="led"><i></i><span class="mono" id="led-text">Loading</span></div>
   </div>
 </header>
-<main>
+<main id="analyze-view">
   <section class="pane" aria-labelledby="h-draft">
     <div class="rule"><b>001</b><h2 id="h-draft">Draft</h2><span class="mono fact" id="draft-count">0 lines</span></div>
     <div class="scroll"><div class="draft-body">
@@ -248,6 +295,35 @@ section.group > header .mono { margin-left:auto; }
         <div class="mono" id="fig-label">Fig. 01</div>
       </div>
     </div>
+  </section>
+</main>
+<main class="erd" id="erd-view" hidden>
+  <section class="pane" aria-labelledby="h-ents">
+    <div class="rule"><b>001</b><h2 id="h-ents">Entities</h2><span class="mono fact" id="erd-count">-</span></div>
+    <div class="erd-tools"><label class="sr" for="erd-q">Search entities</label><input type="text" id="erd-q" spellcheck="false" autocomplete="off" placeholder="Search name or alias"></div>
+    <div class="scroll" id="erd-list"></div>
+  </section>
+  <section class="pane" aria-labelledby="h-erd">
+    <div class="rule"><b>002</b><h2 id="h-erd">ER diagram</h2><span class="mono fact" id="erd-fact">-</span></div>
+    <div class="stage" id="erd-stage">
+      <div id="cy" role="img" aria-label="Entity relationship diagram. Drag to pan, scroll to zoom, click an entity for details, double-click to focus on it. The entity list on the left is the keyboard route."></div>
+      <i class="tick a"></i><i class="tick b"></i><i class="tick c"></i><i class="tick d"></i>
+      <div class="erd-bar">
+        <button type="button" class="tog" id="erd-fields" aria-pressed="false">Fields</button>
+        <button type="button" class="tog" id="erd-orphans" aria-pressed="false">Unlinked</button>
+        <button type="button" class="tog" id="erd-dir" title="Layout direction">Left to right</button>
+        <span class="seg" id="erd-depth" hidden><span>Depth</span><button type="button" data-d="1" aria-pressed="true">1</button><button type="button" data-d="2" aria-pressed="false">2</button><button type="button" data-d="3" aria-pressed="false">3</button></span>
+        <button type="button" class="tog" id="erd-all" hidden>Show all</button>
+        <button type="button" class="tog" id="erd-png">PNG</button>
+        <a class="tog" id="erd-mmd" download="erd.mmd" href="#">Mermaid</a>
+      </div>
+      <div class="zoom"><button type="button" id="ez-in" aria-label="Zoom in">+</button><button type="button" id="ez-out" aria-label="Zoom out">&minus;</button><button type="button" id="ez-fit" aria-label="Fit to view">&#9633;</button></div>
+      <div class="fig"><div></div><div class="mono">Click: details / Double-click: focus</div></div>
+    </div>
+  </section>
+  <section class="pane" aria-labelledby="h-edetail">
+    <div class="rule"><b>003</b><h2 id="h-edetail">Details</h2><span class="mono fact" id="erd-sel">-</span></div>
+    <div class="scroll erd-detail" id="erd-detail" aria-live="polite"></div>
   </section>
 </main>
 <script>
@@ -335,6 +411,7 @@ function loadGraph() {
     } else setLed("ok", "Up to date");
     $("graph-fact").textContent = data.nodes.length + " nodes / " + data.edges.length + " edges";
     showOverview();
+    erd.data = null; if (erd.active) openErd();
   }).catch(function (e) { setLed("warn", "Error"); $("msg").textContent = e.message; });
 }
 
@@ -621,12 +698,191 @@ $("draft").addEventListener("input", function () { var n = this.value ? this.val
 $("go").onclick = analyze;
 $("go-kbd").textContent = MAC ? "\u2318 Enter" : "Ctrl Enter";
 addEventListener("keydown", function (ev) {
+  if (erd.active) { if (ev.key === "Escape") { if (erd.sel) erdSelect(null); else if (erd.focus) { erd.focus = null; erdRender(); } } return; }
   if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") { ev.preventDefault(); analyze(); }
   else if (ev.key === "Escape" && st.selected) select(null);
 });
 
+/* ---------- ERD view (Cytoscape + dagre, served from /vendor, loaded on first use) ---------- */
+var erd = { active: false, data: null, project: null, cy: null, loading: null, byId: {}, adj: {}, focus: null, depth: 1, fields: false, orphans: false, dir: "LR", sel: null, q: "", visible: {} };
+function loadScript(src) {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement("script"); s.src = src; s.onload = resolve;
+    s.onerror = function () { reject(new Error("Could not load " + src)); }; document.head.appendChild(s);
+  });
+}
+function loadVendor() {
+  // cytoscape-dagre registers itself when window.cytoscape exists, so the order matters.
+  if (!erd.loading) erd.loading = loadScript("/vendor/cytoscape.js").then(function () { return loadScript("/vendor/cytoscape-dagre.js"); }).catch(function (e) { erd.loading = null; throw e; });
+  return erd.loading;
+}
+function setTab(name) {
+  erd.active = name === "erd";
+  $("analyze-view").hidden = erd.active; $("erd-view").hidden = !erd.active;
+  $("tab-analyze").setAttribute("aria-pressed", String(!erd.active)); $("tab-erd").setAttribute("aria-pressed", String(erd.active));
+  try { history.replaceState(null, "", erd.active ? "#erd" : location.pathname + location.search); } catch (e) {}
+  if (erd.active) openErd();
+}
+function openErd() {
+  var project = $("project").value;
+  if (!project) return;
+  if (erd.data && erd.project === project) { if (erd.cy) { erd.cy.resize(); erd.cy.fit(undefined, 40); } return; }
+  $("erd-fact").textContent = "Loading";
+  Promise.all([loadVendor(), api("/api/erd?project=" + encodeURIComponent(project))]).then(function (r) {
+    erd.data = r[1]; erd.project = project; erd.focus = null; erd.sel = null; erd.q = ""; $("erd-q").value = "";
+    erd.byId = {}; erd.adj = {};
+    erd.data.entities.forEach(function (e) { erd.byId[e.id] = e; erd.adj[e.id] = []; });
+    erd.data.relations.forEach(function (rel) { erd.adj[rel.source].push(rel.target); if (rel.target !== rel.source) erd.adj[rel.target].push(rel.source); });
+    if (!erd.cy) initCy();
+    erdRender(); renderErdDetail();
+  }).catch(function (e) { $("erd-fact").textContent = "Error"; $("erd-detail").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; });
+}
+function initCy() {
+  var mono = getComputedStyle(document.body).getPropertyValue("--mono").trim() || "monospace";
+  erd.cy = cytoscape({
+    container: $("cy"), minZoom: .1, maxZoom: 3, boxSelectionEnabled: false, autounselectify: true,
+    style: [
+      { selector: "node", style: { shape: "round-rectangle", "background-color": "#0f0f0f", "border-width": 1, "border-color": "#4a4a4a", label: "data(label)", color: "#f2f2f2", "font-family": mono, "font-size": 12, "text-wrap": "wrap", "text-valign": "center", "text-halign": "center", "text-justification": "left", width: "data(w)", height: "data(h)" } },
+      { selector: "edge", style: { width: 1.2, "curve-style": "bezier", "line-color": "#5a5a5a", "target-arrow-shape": "none", "font-family": mono, "font-size": 10, color: "#bdbdbd", "text-rotation": "autorotate", "text-background-color": "#080808", "text-background-opacity": 1, "text-background-padding": "2px" } },
+      { selector: "edge.lbl, edge.hv", style: { label: "data(label)", "text-max-width": "170px", "text-wrap": "ellipsis", "z-index": 10 } },
+      { selector: "node.match", style: { "border-color": "#ff8a52", "border-width": 2 } },
+      { selector: "node.sel", style: { "border-color": "#ff4d00", "border-width": 2, "background-color": "#1a0f0a" } },
+      { selector: "edge.lbl", style: { "line-color": "#ff4d00", width: 1.8, color: "#ff8a52" } },
+      { selector: ".dim", style: { opacity: .18 } }
+    ]
+  });
+  erd.cy.on("tap", "node", function (ev) { erdSelect(ev.target.id()); });
+  erd.cy.on("dbltap", "node", function (ev) { erdFocus(ev.target.id()); });
+  erd.cy.on("tap", function (ev) { if (ev.target === erd.cy) erdSelect(null); });
+  erd.cy.on("mouseover", "edge", function (ev) { ev.target.addClass("hv"); });
+  erd.cy.on("mouseout", "edge", function (ev) { ev.target.removeClass("hv"); });
+  erd.cy.on("mouseover", "node", function () { $("cy").style.cursor = "pointer"; });
+  erd.cy.on("mouseout", "node", function () { $("cy").style.cursor = ""; });
+}
+function erdVisible() {
+  var ids = {}, d = erd.data;
+  if (erd.focus && erd.byId[erd.focus]) {
+    ids[erd.focus] = true;
+    var frontier = [erd.focus];
+    for (var i = 0; i < erd.depth; i++) {
+      var next = [];
+      frontier.forEach(function (id) { erd.adj[id].forEach(function (o) { if (!ids[o]) { ids[o] = true; next.push(o); } }); });
+      frontier = next;
+    }
+    return ids;
+  }
+  d.entities.forEach(function (e) { if (erd.orphans || erd.adj[e.id].length || !d.relations.length) ids[e.id] = true; });
+  return ids;
+}
+function erdLabel(e) {
+  if (!erd.fields) return e.name + (e.attributes.length ? "\n" + e.attributes.length + (e.attributes.length === 1 ? " field" : " fields") : "");
+  var rows = e.attributes.slice(0, 10).map(function (a) { return short(a.type, 12) + "  " + short(a.name, 28); });
+  if (e.attributes.length > 10) rows.push("+" + (e.attributes.length - 10) + " more");
+  return e.name + "\n" + "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500" + (rows.length ? "\n" + rows.join("\n") : "\nno fields listed");
+}
+function erdRender() {
+  var ids = erd.visible = erdVisible(), els = [], n = 0, m = 0;
+  erd.data.entities.forEach(function (e) { if (ids[e.id]) { n++; var lab = erdLabel(e), lines = lab.split("\n"); els.push({ group: "nodes", data: { id: e.id, label: lab, w: Math.max.apply(null, lines.map(function (l) { return l.length; })) * 7.4 + 32, h: lines.length * 16 + 26 } }); } });
+  erd.data.relations.forEach(function (r, i) { if (ids[r.source] && ids[r.target]) { m++; els.push({ group: "edges", data: { id: "r" + i, source: r.source, target: r.target, label: short(r.label, 48) } }); } });
+  var cy = erd.cy;
+  cy.batch(function () { cy.elements().remove(); cy.add(els); });
+  cy.resize();
+  cy.layout({ name: "dagre", rankDir: erd.dir, nodeSep: 36, rankSep: erd.fields ? 90 : 70, edgeSep: 12, fit: true, padding: 64, animate: false }).run();
+  var hidden = erd.data.entities.length - n;
+  $("erd-count").textContent = erd.data.entities.length + " total";
+  $("erd-fact").textContent = n + " shown / " + m + " links" + (erd.focus ? "" : hidden ? " / " + hidden + " unlinked hidden" : "");
+  $("erd-fields").setAttribute("aria-pressed", String(erd.fields)); $("erd-orphans").setAttribute("aria-pressed", String(erd.orphans || !!erd.focus));
+  $("erd-dir").textContent = erd.dir === "LR" ? "Left to right" : "Top to bottom";
+  $("erd-depth").hidden = !erd.focus; $("erd-all").hidden = !erd.focus;
+  document.querySelectorAll("#erd-depth button").forEach(function (b) { b.setAttribute("aria-pressed", String(Number(b.dataset.d) === erd.depth)); });
+  var base = "/api/erd.mmd?project=" + encodeURIComponent(erd.project);
+  $("erd-mmd").href = erd.focus && erd.byId[erd.focus] ? base + "&entity=" + encodeURIComponent(erd.byId[erd.focus].name) + "&depth=" + erd.depth : base;
+  erdMark(); renderErdList();
+}
+function erdMark() {
+  var cy = erd.cy, q = erd.q.trim().toLowerCase();
+  cy.elements().removeClass("dim sel lbl match");
+  if (q) cy.nodes().forEach(function (nd) { if (erdMatches(erd.byId[nd.id()], q)) nd.addClass("match"); });
+  var node = erd.sel && cy.getElementById(erd.sel);
+  if (node && node.nonempty()) {
+    cy.elements().not(node.closedNeighborhood()).addClass("dim");
+    node.addClass("sel"); node.connectedEdges().addClass("lbl");
+  }
+}
+function erdMatches(e, q) {
+  return e.name.toLowerCase().indexOf(q) >= 0 || e.aliases.some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
+}
+function renderErdList() {
+  var q = erd.q.trim().toLowerCase(), rows = erd.data.entities.filter(function (e) { return !q || erdMatches(e, q); });
+  $("erd-list").innerHTML = rows.length ? '<ul class="erd-list">' + rows.slice(0, 500).map(function (e) {
+    var cls = "erd-item" + (e.id === erd.sel ? " on" : "") + (erd.visible[e.id] ? "" : " off");
+    return '<li><button type="button" class="' + cls + '" data-id="' + esc(e.id) + '"><span class="n">' + esc(e.name) + '</span><span class="mono">' + e.attributes.length + "f / " + erd.adj[e.id].length + "l</span></button></li>";
+  }).join("") + "</ul>" : '<div class="none">No match</div>';
+}
+function erdSelect(id, center) {
+  if (id && !erd.byId[id]) id = null;
+  if (id && !erd.visible[id]) { erd.sel = id; erdFocus(id); return; }
+  erd.sel = id; erdMark(); renderErdList(); renderErdDetail();
+  if (id && center) { var nd = erd.cy.getElementById(id); if (nd.nonempty()) erd.cy.animate({ center: { eles: nd } }, { duration: REDUCED ? 0 : 200 }); }
+}
+function erdFocus(id) {
+  erd.focus = id; erd.sel = id; erdRender(); renderErdDetail();
+}
+function renderErdDetail() {
+  var el = $("erd-detail"), e = erd.sel && erd.byId[erd.sel];
+  $("erd-sel").textContent = e ? "1 selected" : "-";
+  if (!e) { el.innerHTML = '<div class="empty"><h3>Pick an entity<span>to see its fields and rules.</span></h3><ol class="steps"><li><b>01</b><span><em>Click</em> an entity in the diagram or the list.</span></li><li><b>02</b><span><em>Double-click</em> it to focus on it and its neighbors.</span></li><li><b>03</b><span>Turn on <em>Fields</em> to draw columns inside each box.</span></li></ol></div>'; return; }
+  var rel = [];
+  erd.data.relations.forEach(function (r) {
+    if (r.source === e.id) rel.push({ id: r.target, label: r.label, out: true });
+    else if (r.target === e.id) rel.push({ id: r.source, label: r.label, out: false });
+  });
+  var h = '<div class="mono" style="display:flex;gap:8px;align-items:center">' + glyph("entity", 10) + "Entity</div><h5>" + esc(e.name) + "</h5>" +
+    (e.aliases.length ? '<p class="why">Also called: ' + esc(e.aliases.join(", ")) + "</p>" : "") +
+    '<div class="acts"><button type="button" class="tog" data-act="focus"' + (erd.focus === e.id ? " hidden" : "") + '>Focus on this</button></div>';
+  h += "<h6>Fields<span>" + e.attributes.length + "</span></h6>";
+  h += e.attributes.length ? '<table class="ftab">' + e.attributes.map(function (a) { return "<tr><td>" + esc(a.name) + '</td><td class="ty">' + esc(a.type) + '</td><td class="cs">' + esc(a.constraints.join("; ")) + "</td></tr>"; }).join("") + "</table>" : '<div class="none">None listed</div>';
+  h += "<h6>Relationships<span>" + rel.length + "</span></h6>";
+  h += rel.length ? '<ul class="plist">' + rel.map(function (r) { var o = erd.byId[r.id]; return '<li><span class="ed">' + (r.out ? "\u2192" : "\u2190") + '</span><button type="button" data-id="' + esc(r.id) + '">' + esc(o.name) + "</button> " + esc(r.label) + "</li>"; }).join("") + "</ul>" : '<div class="none">None</div>';
+  if (e.rules.length) h += "<h6>Rules<span>" + e.rules.length + '</span></h6><ul class="plist">' + e.rules.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>";
+  h += "<h6>Defined in<span>" + e.definedIn.length + "</span></h6>" + pathList(e.definedIn);
+  h += "<h6>Referenced in<span>" + e.referencedIn.length + "</span></h6>" + pathList(e.referencedIn);
+  el.innerHTML = h;
+}
+function pathList(paths) { return paths.length ? '<ul class="plist">' + paths.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>" : '<div class="none">None</div>'; }
+
+$("tab-analyze").onclick = function () { setTab("analyze"); };
+$("tab-erd").onclick = function () { setTab("erd"); };
+$("erd-list").addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("[data-id]"); if (b) erdSelect(b.dataset.id, true); });
+$("erd-detail").addEventListener("click", function (ev) {
+  var b = ev.target.closest && ev.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "focus" && erd.sel) erdFocus(erd.sel); else if (b.dataset.id) erdSelect(b.dataset.id, true);
+});
+$("erd-q").addEventListener("input", function () {
+  erd.q = this.value; if (!erd.data) return; erdMark(); renderErdList();
+});
+$("erd-q").addEventListener("keydown", function (ev) {
+  if (ev.key !== "Enter" || !erd.data) return;
+  var q = erd.q.trim().toLowerCase(), hit = q && erd.data.entities.filter(function (e) { return erdMatches(e, q); })[0];
+  if (hit) { ev.preventDefault(); erdSelect(hit.id, true); }
+});
+$("erd-fields").onclick = function () { erd.fields = !erd.fields; if (erd.data) erdRender(); };
+$("erd-orphans").onclick = function () { if (erd.focus) return; erd.orphans = !erd.orphans; if (erd.data) erdRender(); };
+$("erd-dir").onclick = function () { erd.dir = erd.dir === "LR" ? "TB" : "LR"; if (erd.data) erdRender(); };
+$("erd-all").onclick = function () { erd.focus = null; erdRender(); };
+$("erd-depth").addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("button"); if (b) { erd.depth = Number(b.dataset.d); erdRender(); } });
+$("erd-png").onclick = function () {
+  if (!erd.cy) return;
+  var a = document.createElement("a"); a.href = erd.cy.png({ full: true, scale: 2, bg: "#0a0a0a" }); a.download = "erd.png"; a.click();
+};
+$("ez-in").onclick = function () { if (erd.cy) erd.cy.zoom({ level: erd.cy.zoom() * 1.3, renderedPosition: { x: erd.cy.width() / 2, y: erd.cy.height() / 2 } }); };
+$("ez-out").onclick = function () { if (erd.cy) erd.cy.zoom({ level: erd.cy.zoom() / 1.3, renderedPosition: { x: erd.cy.width() / 2, y: erd.cy.height() / 2 } }); };
+$("ez-fit").onclick = function () { if (erd.cy) erd.cy.fit(undefined, 40); };
+if (window.ResizeObserver) new ResizeObserver(function () { if (erd.cy && erd.active) erd.cy.resize(); }).observe($("erd-stage"));
+
 renderEmptyResults();
 resize();
+if (location.hash === "#erd") setTab("erd");
 loadProjects().catch(function (e) { setLed("warn", "Error"); $("msg").textContent = e.message; });
 </script>
 </body>
