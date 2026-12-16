@@ -59,7 +59,8 @@ header { height:var(--head-h); flex:none; display:flex; align-items:center; gap:
 @keyframes pulse { 50% { opacity:.45; } }
 
 /* ---------- layout ---------- */
-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px,.8fr) minmax(380px,1.15fr) minmax(340px,1fr); }
+main { flex:1; min-height:0; display:grid; grid-template-columns:var(--w-a,minmax(300px,.8fr)) minmax(300px,1.15fr) var(--w-c,minmax(340px,1fr)); }
+main .pane { position:relative; }
 .pane { min-height:0; min-width:0; display:flex; flex-direction:column; border-right:1px solid var(--line); }
 .pane:last-child { border-right:0; }
 .rule { flex:none; display:flex; align-items:baseline; gap:12px; padding:16px 20px 12px; border-bottom:1px solid var(--line); }
@@ -187,7 +188,13 @@ main[hidden] { display:none; }
 .tabs button + button { border-left:1px solid var(--line-2); }
 .tabs button:hover { color:var(--text); }
 .tabs button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
-main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(300px,.95fr); }
+main.erd { grid-template-columns:var(--w-a,minmax(240px,.7fr)) minmax(300px,1fr) var(--w-c,minmax(300px,.95fr)); }
+.grip { position:absolute; top:0; bottom:0; width:9px; z-index:5; cursor:col-resize; touch-action:none; }
+.grip.r { right:-5px; }
+.grip.l { left:-5px; }
+.grip::after { content:""; position:absolute; top:0; bottom:0; left:4px; width:1px; background:var(--accent); opacity:0; transition:opacity var(--snap) var(--ease); }
+.grip:hover::after,.grip:focus-visible::after,.grip.on::after { opacity:1; }
+.grip:focus-visible { outline:none; }
 #cy { position:absolute; inset:0; }
 .erd-tools { flex:none; padding:12px 20px; border-bottom:1px solid var(--line); }
 .erd-tools input { height:36px; }
@@ -231,6 +238,7 @@ main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(3
   body { overflow:auto; height:auto; }
   html,body { height:auto; }
   main { display:block; }
+  .grip { display:none; }
   .pane { border-right:0; border-bottom:1px solid var(--line); }
   .scroll { overflow:visible; }
   .stage { height:70vh; min-height:420px; flex:none; }
@@ -278,6 +286,7 @@ main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(3
       </div>
       <div class="err" id="msg" role="alert"></div>
     </div></div>
+    <div class="grip r" id="grip-a-an" role="separator" aria-orientation="vertical" aria-label="Resize draft panel" tabindex="0"></div>
   </section>
   <section class="pane" aria-labelledby="h-results">
     <div class="rule"><b>002</b><h2 id="h-results">Results</h2><span class="mono fact" id="res-fact">Waiting</span></div>
@@ -285,6 +294,7 @@ main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(3
   </section>
   <section class="pane" aria-labelledby="h-graph">
     <div class="rule"><b>003</b><h2 id="h-graph">Graph</h2><span class="mono fact" id="graph-fact">-</span></div>
+    <div class="grip l" id="grip-c-an" role="separator" aria-orientation="vertical" aria-label="Resize graph panel" tabindex="0"></div>
     <div class="stage" id="stage">
       <canvas id="graph" role="img" aria-label="Entity graph. Drag to pan, scroll to zoom, click a node for details."></canvas>
       <i class="tick a"></i><i class="tick b"></i><i class="tick c"></i><i class="tick d"></i>
@@ -302,6 +312,7 @@ main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(3
     <div class="rule"><b>001</b><h2 id="h-ents">Entities</h2><span class="mono fact" id="erd-count">-</span></div>
     <div class="erd-tools"><label class="sr" for="erd-q">Search entities</label><input type="text" id="erd-q" spellcheck="false" autocomplete="off" placeholder="Search name or alias"></div>
     <div class="scroll" id="erd-list"></div>
+    <div class="grip r" id="grip-a-erd" role="separator" aria-orientation="vertical" aria-label="Resize entities panel" tabindex="0"></div>
   </section>
   <section class="pane" aria-labelledby="h-erd">
     <div class="rule"><b>002</b><h2 id="h-erd">ER diagram</h2><span class="mono fact" id="erd-fact">-</span></div>
@@ -324,6 +335,7 @@ main.erd { grid-template-columns:minmax(240px,.7fr) minmax(460px,2.3fr) minmax(3
   <section class="pane" aria-labelledby="h-edetail">
     <div class="rule"><b>003</b><h2 id="h-edetail">Details</h2><span class="mono fact" id="erd-sel">-</span></div>
     <div class="scroll erd-detail" id="erd-detail" aria-live="polite"></div>
+    <div class="grip l" id="grip-c-erd" role="separator" aria-orientation="vertical" aria-label="Resize details panel" tabindex="0"></div>
   </section>
 </main>
 <script>
@@ -884,6 +896,42 @@ renderEmptyResults();
 resize();
 if (location.hash === "#erd") setTab("erd");
 loadProjects().catch(function (e) { setLed("warn", "Error"); $("msg").textContent = e.message; });
+
+(function () {
+  var MIN = 200;
+  function setup(mainId, key, ids) {
+    var main = $(mainId), w = { a: 0, c: 0 };
+    try { var sv = JSON.parse(localStorage.getItem(key) || "null"); if (sv) { w.a = +sv.a || 0; w.c = +sv.c || 0; } } catch (e) {}
+    function apply() {
+      ["a", "c"].forEach(function (k) { if (w[k]) main.style.setProperty("--w-" + k, w[k] + "px"); });
+    }
+    function save() { try { localStorage.setItem(key, JSON.stringify(w)); } catch (e) {} }
+    function wire(id, k, o, sign) {
+      var g = $(id);
+      function cur() { return w[k] || g.parentNode.getBoundingClientRect().width; }
+      function other() { return w[o] || main.children[k === "a" ? 2 : 0].getBoundingClientRect().width; }
+      function set(v) { w[k] = Math.max(MIN, Math.min(v, main.clientWidth - other() - 300)); apply(); }
+      g.addEventListener("pointerdown", function (e) {
+        e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("on");
+        var x0 = e.clientX, w0 = cur();
+        function mv(ev) { set(w0 + sign * (ev.clientX - x0)); }
+        function up() { g.classList.remove("on"); g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); save(); }
+        g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+      });
+      g.addEventListener("keydown", function (e) {
+        var d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+        if (!d) return;
+        e.preventDefault(); set(cur() + sign * d * (e.shiftKey ? 80 : 20)); save();
+      });
+      g.addEventListener("dblclick", function () { w[k] = 0; main.style.removeProperty("--w-" + k); save(); });
+    }
+    wire(ids[0], "a", "c", 1);
+    wire(ids[1], "c", "a", -1);
+    apply();
+  }
+  setup("erd-view", "docnexus.erd.widths", ["grip-a-erd", "grip-c-erd"]);
+  setup("analyze-view", "docnexus.analyze.widths", ["grip-a-an", "grip-c-an"]);
+})();
 </script>
 </body>
 </html>`;
