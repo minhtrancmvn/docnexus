@@ -1,5 +1,19 @@
 # Releases
 
+## 0.1.7 — 2026-12-16
+
+### Summary
+
+Automatic patch release since v0.1.6: 1 change.
+
+### Changes
+
+- feat: resizable side panels in Analyze and ERD views
+
+### Verification
+
+- Published by the release workflow from d8a50fb after CI passed: typecheck, tests, audit, and the package check.
+
 ## 0.1.6 — 2026-12-16
 
 ### Summary
