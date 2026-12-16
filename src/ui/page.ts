@@ -223,7 +223,7 @@ main.erd { grid-template-columns:var(--w-a,minmax(240px,.7fr)) minmax(300px,1fr)
 .erd-detail h6 span { color:var(--dim); margin-left:6px; }
 .ftab { width:100%; border-collapse:collapse; font:12px var(--mono); }
 .ftab td { padding:5px 8px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
-.ftab td:first-child { color:var(--text); }
+.ftab td:first-child { color:var(--text); white-space:nowrap; overflow-wrap:normal; }
 .ftab td.ty { color:var(--accent-text); white-space:nowrap; }
 .ftab td.cs { color:var(--dim); }
 .plist { list-style:none; margin:0; padding:0; font:12px var(--mono); color:var(--text-2); }
