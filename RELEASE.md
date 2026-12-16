@@ -1,5 +1,21 @@
 # Releases
 
+## 0.1.6 — 2026-12-16
+
+### Summary
+
+Automatic patch release since v0.1.5: 3 changes.
+
+### Changes
+
+- ci: publish to npm automatically whenever main changes the package
+- docs: record the automatic release design
+- feat: interactive ER diagram tab in the browser UI
+
+### Verification
+
+- Published by the release workflow from 1cf05a2 after CI passed: typecheck, tests, audit, and the package check.
+
 ## 0.1.5 — 2026-12-16
 
 ### Summary
