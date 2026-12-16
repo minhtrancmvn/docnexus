@@ -1,5 +1,19 @@
 # Releases
 
+## 0.1.8 — 2026-12-16
+
+### Summary
+
+Automatic patch release since v0.1.7: 1 change.
+
+### Changes
+
+- fix: keep field names on one line in the ERD details table
+
+### Verification
+
+- Published by the release workflow from dafbf67 after CI passed: typecheck, tests, audit, and the package check.
+
 ## 0.1.7 — 2026-12-16
 
 ### Summary
